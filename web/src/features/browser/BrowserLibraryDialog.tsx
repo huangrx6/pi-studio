@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CloudDownload, ExternalLink, FolderOpen, Globe2, History, Search, Trash2, X } from 'lucide-react';
+import { SettingsEmptyState } from '../../shared/settings/SettingsEmptyState';
+import { ExternalLink, FolderOpen, Globe2, Search, Trash2 } from 'lucide-react';
 import { DetailDialog } from '../../shared/ui/DetailDialog';
 import { LoadingState } from '../../shared/ui/LoadingState';
 import { useActionConfirmation } from '../../shared/ui/ConfirmDialog';
@@ -192,19 +193,8 @@ export function BrowserLibraryDialog({
   const matchedCount = view === 'history' ? filteredHistory.length : filteredDownloads.length;
 
   return <>
-    <DetailDialog side className="browser-library-dialog" onClose={onClose} label={view === 'history' ? '浏览历史' : '下载记录'}>
-      {(close, tools) => <>
-        <header className="detail-header">
-          <div className="detail-heading">
-            <div>
-              <div className="browser-library-title-row">
-                <h2>{view === 'history' ? '浏览历史' : '下载记录'}</h2>
-                {totalCount > 0 && <span className="browser-library-count">{totalCount} 条</span>}
-              </div>
-            </div>
-          </div>
-          {tools}<button type="button" className="icon-button" aria-label="关闭窗口" onClick={close}><X /></button>
-        </header>
+    <DetailDialog side layout="list" title={`${view === 'history' ? '浏览历史' : '下载记录'}${totalCount ? ` · ${totalCount} 条` : ''}`} closeLabel="关闭窗口" className="browser-library-dialog" onClose={onClose} label={view === 'history' ? '浏览历史' : '下载记录'}>
+      {(close) => <>
 
         <div className="browser-library-toolbar">
           <label className="browser-library-search">
@@ -223,13 +213,13 @@ export function BrowserLibraryDialog({
           </label>
           <div className="browser-library-actions">
             {view === 'downloads' && (
-              <button type="button" className="browser-ghost-btn" disabled={Boolean(busy)} onClick={() => void handleOpenFolder()}>
+              <button type="button" className="settings-outline" disabled={Boolean(busy)} onClick={() => void handleOpenFolder()}>
                 <FolderOpen aria-hidden="true" />打开目录
               </button>
             )}
             <button
               type="button"
-              className="browser-ghost-btn is-danger"
+              className="settings-outline is-danger"
               disabled={Boolean(busy) || totalCount === 0}
               onClick={() => (view === 'history' ? void handleClearHistory() : void handleDownloadAction('clear'))}
             >
@@ -242,12 +232,16 @@ export function BrowserLibraryDialog({
           {view === 'downloads' && loading ? (
             <LoadingState variant="section">正在读取下载记录…</LoadingState>
           ) : matchedCount === 0 ? (
-            <p className="browser-library-empty">
-              {totalCount ? <Search aria-hidden="true" /> : view === 'history' ? <History aria-hidden="true" /> : <CloudDownload aria-hidden="true" />}
-              {totalCount === 0
-                ? (view === 'history' ? '还没有浏览记录。' : '还没有下载记录。')
-                : `没有匹配「${query.trim()}」的记录。`}
-            </p>
+            <SettingsEmptyState variant="panel" role="status" scene={totalCount ? 'search' : view}
+              title={totalCount ? '没有匹配的记录' : view === 'history' ? '还没有浏览记录' : '还没有下载记录'}
+              actions={totalCount > 0 && (
+                <button type="button" className="settings-outline" onClick={() => {
+                  setQuery('');
+                  setVisibleCount(LIST_PAGE_SIZE);
+                  searchRef.current?.focus();
+                }}>清除搜索</button>
+              )}
+            />
           ) : view === 'history' ? (
             <>
               <ul className="browser-library-list" aria-label="浏览历史列表">

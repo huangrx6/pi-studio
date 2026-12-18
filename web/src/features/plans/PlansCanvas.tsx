@@ -1,26 +1,23 @@
+import { changePanelSelection } from '../../shared/lib/studio-transition';
 import { PageLoading } from '../../shared/ui/PageLoading';
 import { FeatureEmptyState } from '../../shared/ui/StudioArtwork';
 import {
-  AlertTriangle,
-  CalendarDays,
-  Check,
+  Calendar,
   ChevronLeft,
   ChevronRight,
-  Clock,
+  CalendarClock,
   Ellipsis,
-  History,
+  Clock3,
   LayoutTemplate,
   Pause,
   Pencil,
   Play,
   Plus,
-  Search,
   ShieldCheck,
   Square,
   Trash2,
-  X,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { IconBadge } from '../../shared/ui/IconBadge';
 import { compactWorkspaceParent, shortenHomePath } from '../../shared/lib/workspace-path';
 import { useToast } from '../../shared/ui/Toast';
@@ -28,13 +25,13 @@ import { PlanCalendar } from './PlanCalendar';
 import { PlanDetailDrawer } from './PlanDetailDrawer';
 import { PlanEditor } from './PlanEditor';
 import { PlanRuns } from './PlanRuns';
-import { PlanStageFrame, PlanWorkspaceShell } from './PlansStage';
+import { PlanFilters, PlanStageFrame, PlanWorkspaceShell } from './PlansStage';
 import { PlanTemplatesDialog } from './PlanTemplates';
 import {
   formatRelativeCountdown,
   localZone,
   mondayOf,
-  scheduleHeroParts,
+  scheduleLabel,
   stamp,
   timeLabel,
   weekDays,
@@ -51,7 +48,6 @@ import {
   countPlanStatuses,
   filterPlans,
   paginatePlans,
-  permissionModeLabel,
   planScopeLabel,
   planStatusLabel,
 } from './plans-list-model';
@@ -63,6 +59,7 @@ import { Select } from '../../shared/ui/Select';
 import { SettingsEmptyState } from '../../shared/settings/SettingsEmptyState';
 import type { PlanAction, PlanRun, PlanWeek, StudioPlan } from '../../types/plans';
 import type { PlansView } from '../../shell/layout/app-shell-config';
+import { shortPath } from '../../shell/spatial/boards';
 import { ShellHeader } from '../../shell/layout/ShellLayout';
 import type { PiWorkspace } from '../../shell/layout/app-types';
 import './styles/plans-stage.css';
@@ -71,6 +68,7 @@ import './styles/agenda.css';
 import './styles/plans.css';
 import './styles/runs.css';
 import './styles/plans-home.css';
+import './styles/plan-cards.css';
 
 export function PlansCanvas({ view, onViewChange, workspaces, currentWorkspace, onReloadProjects, onOpenSession, onExpandSidebar }: {
   view: PlansView; onViewChange: (view: PlansView) => void;
@@ -144,11 +142,17 @@ export function PlansCanvas({ view, onViewChange, workspaces, currentWorkspace, 
     return () => { active = false; };
   }, [revision, view, monday, dates, today]);
 
-  useEffect(() => { setMenu(null); }, [view]);
+  const scroll = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (scroll.current) scroll.current.scrollTop = 0;
+    setMenu(null);
+    setInspectPlanId(null);
+    if (view !== 'runs') setFilter('');
+  }, [view]);
   useEffect(() => { setPlanPage(1); }, [planStatusFilter, planScopeFilter, planQuery]);
 
-  const workspaceName = (cwd: string) => workspaces.find((w) => w.cwd === cwd)?.name || cwd;
-  const next = plans?.find((plan) => plan.nextAt !== null);
+  const workspaceName = (cwd: string) => workspaces.find((w) => w.cwd === cwd)?.name || shortPath(cwd);
+  const next = plans?.find(plan => plan.nextAt !== null);
   const days = week?.monday === monday ? week.days : undefined;
   const entries = days?.[dates.indexOf(selected)];
   const menuPlan = plans?.find((plan) => plan.id === menu?.id);
@@ -176,17 +180,8 @@ export function PlansCanvas({ view, onViewChange, workspaces, currentWorkspace, 
       ? (plans || []).find((item) => item.id === inspectPlanId) || null
       : null;
 
-  const plansMetrics = useMemo(() => {
-    const list = plans || [];
-    const total = list.length;
-    const active = list.filter((p) => p.status === 'active').length;
-    const running = list.filter((p) => !!p.activeRunId).length;
-    const attention = list.filter(
-      (p) => p.consecutiveFailures > 0 || p.status === 'needs_confirmation' || !!p.needsConfirmation,
-    ).length;
-    const activePct = total > 0 ? Math.round((active / total) * 100) : 0;
-    return { total, active, running, attention, activePct };
-  }, [plans]);
+  const attention = plans?.filter(plan => plan.consecutiveFailures > 0 ||
+    plan.status === 'needs_confirmation' || plan.needsConfirmation).length ?? 0;
 
   function chooseDay(day: string) { setChosenDay(day === today ? null : day); }
   function createPlanForDay(targetDay?: string, targetHour?: number) {
@@ -278,14 +273,14 @@ export function PlansCanvas({ view, onViewChange, workspaces, currentWorkspace, 
       ]} />
     </div>
   ) : (
-    <div className="plans-heading-actions" role="group" aria-label="计划操作">
-      <button type="button" className="ps-cta-glass is-sm" aria-haspopup="dialog" onClick={() => setShowTemplates(true)}>
+    <>
+      <button type="button" className="secondary-button" title="模板库" aria-label="模板库" aria-haspopup="dialog" onClick={() => setShowTemplates(true)}>
         <LayoutTemplate aria-hidden="true" /><span>模板库</span>
       </button>
-      <button type="button" className="ps-cta-primary is-sm" aria-haspopup="dialog" onClick={createPlan}>
+      <button type="button" className="primary-button" aria-haspopup="dialog" onClick={createPlan}>
         <Plus aria-hidden="true" /><span>新建计划</span>
       </button>
-    </div>
+    </>
   );
 
   const isEmptySchedule = view === 'schedule' && plans !== null && plans.length === 0 && !loadError;
@@ -296,10 +291,9 @@ export function PlansCanvas({ view, onViewChange, workspaces, currentWorkspace, 
       <span className="main-app-title">{pageTitle}</span>
     </ShellHeader>
     <main className="main shell-canvas plans-canvas" aria-label={pageAria}>
-      <div className="plans-scroll">
+      <div className="plans-scroll" ref={scroll} data-view={view}>
         {view === 'runs' ? (
           <PlanRuns
-            key={selection}
             revision={revision}
             filter={selection}
             filterControl={headingActions}
@@ -312,16 +306,16 @@ export function PlansCanvas({ view, onViewChange, workspaces, currentWorkspace, 
             onCreatePlan={() => { onViewChange('plans'); createPlan(); }}
             onBackToPlans={() => onViewChange('schedule')}
           />
-        ) : !plans && !loadError ? (
+        ) : (!plans || (view === 'schedule' && !week)) && !loadError ? (
           <PageLoading onRetry={() => setRevision(n => n + 1)}>正在读取计划…</PageLoading>
         ) : isEmptySchedule || isEmptyPlans ? (
-          <PlanStageFrame>
-            <FeatureEmptyState scene={isEmptySchedule ? 'schedule' : 'plans'}
+          <PlanStageFrame title={pageTitle}>
+            <FeatureEmptyState heading="h2" scene={isEmptySchedule ? 'schedule' : 'plans'}
               title={isEmptySchedule ? '日程尚空，等待第一笔安排' : '把规律的事，交给时间'}>
-              <button type="button" className="ps-cta-primary" onClick={createPlan}>
+              <button type="button" className="primary-button" onClick={createPlan}>
                 <Plus aria-hidden="true" />新建计划
               </button>
-              <button type="button" className="ps-cta-glass" data-secondary onClick={() => setShowTemplates(true)}>
+              <button type="button" className="secondary-button" data-secondary onClick={() => setShowTemplates(true)}>
                 <LayoutTemplate aria-hidden="true" />{isEmptySchedule ? '浏览模板库' : '从模板创建'}
               </button>
             </FeatureEmptyState>
@@ -329,29 +323,13 @@ export function PlansCanvas({ view, onViewChange, workspaces, currentWorkspace, 
         ) : (
           <PlanWorkspaceShell
             title={pageTitle}
-            count={plans?.length ?? 0}
-            statusPill={
-              view === 'schedule' ? (
-                <span className={`ps-live-pill${plans && !loadError ? ' is-ready' : ''}`}>
-                  {loadError ? '调度状态未知' : '本机运行中'}
-                </span>
-              ) : undefined
-            }
-            subtitle={
-              view === 'schedule'
-                ? '按周查看即将执行与当日完成的计划安排，点击任意项查看定时拆解与最近报告'
-                : '统一管理独立与项目定时计划、无人值守权限白名单与固定模型'
-            }
+            splitLabel={view === 'schedule' ? '日历' : '计划列表'}
+            description={view === 'plans' && `已启用 ${planCounts.active} 个计划${attention ? '，' + attention + ' 项需关注' : ''}。`}
             actions={headingActions}
-            footer={
-              <>
-                <span>
-                  共 {plans?.length ?? 0} 个计划 · {plansMetrics.active} 个已启用
-                  {plansMetrics.running > 0 ? ` · ${plansMetrics.running} 个运行中` : ''}
-                </span>
-                <span>点击任意计划卡片打开侧滑详情抽屉，查看 5 列定时拆解与接下来 5 次排期</span>
-              </>
-            }
+            footer={view === 'schedule' && <>
+              <span>{planCounts.active} 个计划已启用</span>
+              <span>{localZone()} · 本地时间</span>
+            </>}
           >
             {loadError && (
               <div role="alert" className="plans-notice">
@@ -368,9 +346,10 @@ export function PlansCanvas({ view, onViewChange, workspaces, currentWorkspace, 
                 selected={selected}
                 today={today}
                 next={next}
+                inspectedId={inspectPlanId}
                 workspaceName={workspaceName}
                 onSelect={chooseDay}
-                onInspectPlan={(plan) => setInspectPlanId(plan.id)}
+                onInspectPlan={(plan) => changePanelSelection(inspectPlanId, plan.id, setInspectPlanId)}
                 onHistory={showHistory}
                 onRunNow={(plan) => void act('run', plan.id)}
                 onCreateForDay={(day, hour) => createPlanForDay(day, hour)}
@@ -378,123 +357,37 @@ export function PlansCanvas({ view, onViewChange, workspaces, currentWorkspace, 
               />
             ) : (
               <section className="plans-manage-section" aria-label="全部计划管理">
-                <section className="plans-metrics-strip" aria-label="计划运行概览">
-                  <div className="plans-metric-card">
-                    <div className="plans-metric-top">
-                      <span>活跃调度</span>
-                      <span className="plans-metric-pill is-accent">{plansMetrics.activePct}%</span>
-                    </div>
-                    <div className="plans-metric-value-row">
-                      <strong>{plansMetrics.active}</strong>
-                      <span>/ {plansMetrics.total} 个计划{plansMetrics.running > 0 ? ` · ${plansMetrics.running} 运行中` : ''}</span>
-                    </div>
-                    <div className="plans-metric-bar" aria-hidden="true">
-                      <span style={{ width: `${plansMetrics.activePct}%` }} />
-                    </div>
+                <PlanFilters label="计划" filters={PLAN_STATUS_FILTERS} counts={planCounts}
+                  selected={planStatusFilter} onSelect={setPlanStatusFilter} query={planQuery} onQuery={setPlanQuery}
+                  placeholder="搜索计划、指令或模型">
+                  <div className="plans-scope-select">
+                    <Select
+                      label="按归属筛选"
+                      value={planScopeFilter}
+                      onChange={setPlanScopeFilter}
+                      options={[
+                        { value: 'all', label: '全部归属' },
+                        { value: 'standalone', label: '仅独立计划' },
+                        ...workspaces.map((w) => ({
+                          value: w.cwd,
+                          label: w.name,
+                          description: compactWorkspaceParent(w.cwd, w.name, workspaces) || undefined,
+                          title: shortenHomePath(w.cwd),
+                        })),
+                      ]}
+                    />
                   </div>
-
-                  <div className={`plans-metric-card${plansMetrics.attention > 0 ? ' is-attention' : ''}`}>
-                    <div className="plans-metric-top">
-                      <span>健康监控</span>
-                      <span className={`plans-metric-pill ${plansMetrics.attention > 0 ? 'is-warning' : 'is-success'}`}>
-                        {plansMetrics.attention > 0 ? '需关注' : '运行正常'}
-                      </span>
-                    </div>
-                    <div className="plans-metric-value-row">
-                      <strong>{plansMetrics.attention}</strong>
-                      <span>{plansMetrics.attention > 0 ? '项连续失败或待确认风险' : '无异常与风险挂起'}</span>
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    className="plans-metric-card is-interactive"
-                    disabled={!next}
-                    onClick={() => { if (next) setInspectPlanId(next.id); }}
-                  >
-                    <div className="plans-metric-top">
-                      <span>即将执行</span>
-                      {next?.nextAt != null && (
-                        <span className="plans-metric-pill">
-                          <Clock size={11} aria-hidden="true" />
-                          {formatRelativeCountdown(next.nextAt)}
-                        </span>
-                      )}
-                    </div>
-                    {next && next.nextAt != null ? (
-                      <div className="plans-metric-next-row">
-                        <strong>{next.name}</strong>
-                        <span>{stamp(next.nextAt)}</span>
-                      </div>
-                    ) : (
-                      <div className="plans-metric-value-row">
-                        <strong>—</strong>
-                        <span>暂无待执行排期</span>
-                      </div>
-                    )}
+                </PlanFilters>
+                {next && next.nextAt != null && planStatusFilter === 'all' && planScopeFilter === 'all' && !planQuery && (
+                  <button type="button" className="plans-next" onClick={() => changePanelSelection(inspectPlanId, next.id, setInspectPlanId)}>
+                    <CalendarClock size={17} />
+                    <span>下次执行</span>
+                    <strong>{next.name}</strong>
+                    <time dateTime={new Date(next.nextAt).toISOString()}>{stamp(next.nextAt)}</time>
+                    <span>{formatRelativeCountdown(next.nextAt)}</span>
+                    <ChevronRight size={14} />
                   </button>
-                </section>
-
-                <div className="plans-manage-toolbar">
-                  <div className="plans-toolbar-search-row">
-                    <div className="plan-runs-search">
-                      <Search aria-hidden="true" />
-                      <input
-                        type="search"
-                        value={planQuery}
-                        onChange={(e) => setPlanQuery(e.target.value)}
-                        placeholder="搜索计划名、指令或模型…"
-                        aria-label="搜索计划"
-                      />
-                      {planQuery && (
-                        <button
-                          type="button"
-                          className="plan-runs-search-clear"
-                          aria-label="清空搜索"
-                          onClick={() => setPlanQuery('')}
-                        >
-                          <X size={13} />
-                        </button>
-                      )}
-                    </div>
-                    <div className="plans-scope-select">
-                      <Select
-                        label="按归属筛选"
-                        value={planScopeFilter}
-                        onChange={setPlanScopeFilter}
-                        options={[
-                          { value: 'all', label: '全部归属' },
-                          { value: 'standalone', label: '仅独立计划' },
-                          ...workspaces.map((w) => ({
-                            value: w.cwd,
-                            label: w.name,
-                            description: compactWorkspaceParent(w.cwd, w.name, workspaces) || undefined,
-                            title: shortenHomePath(w.cwd),
-                          })),
-                        ]}
-                      />
-                    </div>
-                  </div>
-
-                  <div className="plan-runs-pills" role="group" aria-label="按计划状态筛选">
-                    {PLAN_STATUS_FILTERS.map((item) => {
-                      const count = planCounts[item.id];
-                      const isWarning = item.id === 'needs_confirmation' && count > 0;
-                      return (
-                        <button
-                          key={item.id}
-                          type="button"
-                          className={`plan-runs-pill${isWarning ? ' is-warning' : ''}`}
-                          aria-pressed={planStatusFilter === item.id}
-                          onClick={() => setPlanStatusFilter(item.id)}
-                        >
-                          <span>{item.label}</span>
-                          <span className="plan-runs-pill-count">{count}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
+                )}
 
                 {!paginatedPlans.items.length ? (
                   <SettingsEmptyState
@@ -517,126 +410,63 @@ export function PlansCanvas({ view, onViewChange, workspaces, currentWorkspace, 
                             : plan.status;
                       const isRunning = !!plan.activeRunId;
                       const scopeText = planScopeLabel(plan, workspaceName);
-                      const heroTime = scheduleHeroParts(plan.schedule);
+                      const cadence = scheduleLabel(plan.schedule);
                       const fallbackBadge = defaultPlanBadgeFallback(plan);
                       const statusLabel = plan.consecutiveFailures > 0 && !isRunning && plan.status === 'active'
                         ? `连续失败 ${plan.consecutiveFailures} 次`
                         : planStatusLabel(plan);
                       return (
-                        <article key={plan.id} role="listitem" className={`plan-ticket-card is-${tone}`}>
-                          <div className="plan-ticket-wash" aria-hidden="true" />
-
-                          <div className="plan-ticket-inner">
-                            <button
-                              type="button"
-                              className="plan-ticket-head-hit"
-                              title="查看计划详情、定时拆解与接下来 5 次运行"
-                              onClick={() => setInspectPlanId(plan.id)}
-                            >
-                              <div className="plan-ticket-top">
-                                <IconBadge
-                                  value={iconMap[plan.id]}
-                                  presets={PLAN_ICON_PRESETS}
-                                  size="md"
-                                  fallbackIcon={fallbackBadge.icon}
-                                  fallbackColor={fallbackBadge.color}
-                                />
-                                <span className={`plan-ticket-status is-${tone}`}>
-                                  <i aria-hidden="true" />
-                                  <span>{statusLabel}</span>
-                                </span>
-                              </div>
-
-                              <div className="plan-ticket-identity">
-                                <strong>{plan.name}</strong>
-                                <p>{scopeText}{plan.prompt ? ` · ${plan.prompt.replace(/\s+/g, ' ').trim()}` : ''}</p>
-                              </div>
-
-                              <div className="plan-ticket-hero">
-                                <span className="plan-ticket-time">{heroTime.primary}</span>
-                                <span className="plan-ticket-cadence">{heroTime.suffix}</span>
-                              </div>
-                            </button>
-
-                            <div className="plan-ticket-cta-row">
-                              {needsRisk ? (
-                                <button
-                                  type="button"
-                                  className="plan-ticket-cta is-warning"
-                                  disabled={pending}
-                                  onClick={() => void confirmPlanRisk(plan)}
-                                >
-                                  <ShieldCheck size={14} aria-hidden="true" />
-                                  <span>确认风险并启用</span>
-                                </button>
-                              ) : (
-                                <button
-                                  type="button"
-                                  className={`plan-ticket-cta${isRunning ? ' is-stop' : ''}`}
-                                  disabled={pending}
-                                  aria-label={`${isRunning ? '停止' : '立即运行'} ${plan.name}`}
-                                  onClick={() => void act(isRunning ? 'stop' : 'run', plan.activeRunId || plan.id)}
-                                >
-                                  {isRunning ? <Square size={13} aria-hidden="true" /> : <Play size={13} aria-hidden="true" />}
-                                  <span>{isRunning ? '停止当前运行' : '立即运行'}</span>
-                                </button>
-                              )}
+                        <article key={plan.id} role="listitem" className="plan-ticket-card"
+                          data-panel-row="" data-selected={plan.id === inspectPlanId}>
+                          <button type="button" className="plan-ticket-head-hit" aria-label={`查看计划 ${plan.name}`}
+                            onClick={() => changePanelSelection(inspectPlanId, plan.id, setInspectPlanId)}>
+                            <IconBadge value={iconMap[plan.id]} presets={PLAN_ICON_PRESETS} size="md"
+                              fallbackIcon={fallbackBadge.icon} fallbackColor={fallbackBadge.color} />
+                            <span className="plan-ticket-identity">
+                              <strong title={plan.name}>{plan.name}</strong>
+                              <span title={plan.projectCwd || scopeText}>{scopeText}</span>
+                            </span>
+                            <span className={`plan-state state-${tone}`}>{statusLabel}</span>
+                            <span className="plan-ticket-prompt" title={plan.pauseReason || plan.prompt}>
+                              {plan.pauseReason || plan.prompt || '未填写指令'}
+                            </span>
+                          </button>
+                          <div className="plan-ticket-cta-row">
+                            <span className="plan-ticket-time" title={cadence}>
+                              <Clock3 size={14} /><span>{cadence}</span>
+                            </span>
+                            {needsRisk ? (
                               <button
                                 type="button"
-                                className="plan-ticket-more"
+                                className="plan-ticket-cta is-warning"
                                 disabled={pending}
-                                aria-haspopup="menu"
-                                aria-label={`${plan.name}的操作`}
-                                title="更多操作"
-                                onClick={(e) => setMenu({ id: plan.id, anchor: e.currentTarget })}
+                                onClick={() => void confirmPlanRisk(plan)}
                               >
-                                <Ellipsis size={15} />
+                                <ShieldCheck size={14} aria-hidden="true" />
+                                <span>确认风险并启用</span>
                               </button>
-                            </div>
-
-                            <div className="plan-ticket-perforation" aria-hidden="true" />
-
+                            ) : (
+                              <button
+                                type="button"
+                                className={`plan-ticket-cta${isRunning ? ' is-stop' : ''}`}
+                                disabled={pending}
+                                aria-label={`${isRunning ? '停止' : '立即运行'} ${plan.name}`}
+                                onClick={() => void act(isRunning ? 'stop' : 'run', plan.activeRunId || plan.id)}
+                              >
+                                {isRunning ? <Square size={13} aria-hidden="true" /> : <Play size={13} aria-hidden="true" />}
+                                <span>{isRunning ? '停止当前运行' : '立即运行'}</span>
+                              </button>
+                            )}
                             <button
                               type="button"
-                              className="plan-ticket-specs"
-                              onClick={() => setInspectPlanId(plan.id)}
+                              className="plan-ticket-more"
+                              disabled={pending}
+                              aria-haspopup="menu"
+                              aria-label={`${plan.name}的操作`}
+                              title="更多操作"
+                              onClick={(e) => setMenu({ id: plan.id, anchor: e.currentTarget })}
                             >
-                              <span className="plan-ticket-specs-heading">调度规格</span>
-                              <ul>
-                                <li>
-                                  <span className="plan-spec-check" aria-hidden="true"><Check size={10} /></span>
-                                  <span>
-                                    {plan.nextAt !== null
-                                      ? `下次执行：${stamp(plan.nextAt)}（${formatRelativeCountdown(plan.nextAt)}）`
-                                      : plan.status === 'paused'
-                                        ? '下次执行：调度已暂停'
-                                        : plan.status === 'completed'
-                                          ? '下次执行：已完成全部排期'
-                                          : '下次执行：待确认后启动'}
-                                  </span>
-                                </li>
-                                <li>
-                                  <span className="plan-spec-check" aria-hidden="true"><Check size={10} /></span>
-                                  <span>
-                                    权限：{permissionModeLabel(plan.permissionPolicy?.mode)}
-                                    {plan.readRoots.length > 0 ? ` · +${plan.readRoots.length} 可读目录` : ''}
-                                  </span>
-                                </li>
-                                <li>
-                                  <span className="plan-spec-check" aria-hidden="true"><Check size={10} /></span>
-                                  <span>
-                                    {plan.modelRef ? `模型：${plan.modelRef}` : '模型：跟随当前默认模型'}
-                                    {' · '}
-                                    {plan.misfirePolicy === 'skip' ? '错过跳过' : '唤醒补跑'}
-                                  </span>
-                                </li>
-                              </ul>
-                              {plan.pauseReason && (
-                                <span className="plan-row-warning">
-                                  <AlertTriangle size={12} aria-hidden="true" />
-                                  <span>{plan.pauseReason}</span>
-                                </span>
-                              )}
+                              <Ellipsis size={15} />
                             </button>
                           </div>
                         </article>
@@ -676,10 +506,10 @@ export function PlansCanvas({ view, onViewChange, workspaces, currentWorkspace, 
               ? []
               : [{
                   label: menuPlan.status === 'paused' ? '恢复计划' : '暂停计划',
-                  icon: menuPlan.status === 'paused' ? CalendarDays : Pause,
+                  icon: menuPlan.status === 'paused' ? Calendar : Pause,
                   run: () => void act(menuPlan.status === 'paused' ? 'resume' : 'pause', menuPlan.id),
                 }]),
-          { label: '查看运行记录', icon: History, run: () => showHistory(menuPlan.id) },
+          { label: '查看运行记录', icon: Clock3, run: () => showHistory(menuPlan.id) },
           { label: '删除计划', icon: Trash2, destructive: true, disabled: !!menuPlan.activeRunId, run: () => void removePlan(menuPlan) },
         ]}
       />

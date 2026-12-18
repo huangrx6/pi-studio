@@ -1,3 +1,4 @@
+import { artwork } from './helpers/studio-artwork.mjs';
 import { Accordion } from './helpers/accordion.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -23,11 +24,13 @@ function compile(path, stubs) {
     require(id) {
       if (id.endsWith('.css')) return {};
       if (id.endsWith('.webp') || id.endsWith('.jpg') || id.endsWith('.png')) return id;
+      if (id === './TabIndicator') return { TabIndicator: () => null };
+      if (id.endsWith('/ResourceFilter')) return compile('../shared/ui/ResourceFilter.tsx', {});
       if (id.endsWith('/Accordion')) return { Accordion };
       if (id.endsWith('/visual-style')) return { useVisualStyle: () => 'sculpture', readVisualStyle: () => 'sculpture' };
       if (id.endsWith('/PluginStage')) return compile('plugins/PluginStage.tsx', { react: React, '../../shared/ui/InfoHint': { InfoHint: () => null } });
       if (id.endsWith('/SettingsEmptyState')) return compile('../shared/settings/SettingsEmptyState.tsx', {});
-      if (id.endsWith('/StudioArtwork')) return compile('../shared/ui/StudioArtwork.tsx', {});
+      if (id.endsWith('/StudioArtwork')) return artwork;
       if (id in stubs) return stubs[id];
       return require(id);
     },
@@ -107,7 +110,9 @@ test('installed skills render one empty state and only populated groups', () => 
   assert.doesNotMatch(empty, />0 个</);
   assert.doesNotMatch(empty, /暂无技能/);
   assert.equal((empty.match(/从本地或下方技能源安装技能/g) || []).length, 1);
-  assert.match(empty, /<button[^>]*aria-haspopup="dialog"[^>]*>.*?技能目录<\/button>/);
+  const directoryButton = empty.match(/<button[^>]*aria-label="技能目录"[^>]*>.*?<\/button>/)?.[0] ?? '';
+  assert.match(directoryButton, /aria-haspopup="dialog"/);
+  assert.match(directoryButton, />技能目录</);
   assert.doesNotMatch(empty, /\/skills\/user-studio/);
 
   const studioSkill = {
@@ -153,7 +158,7 @@ test('MCP zero state relies on the primary add action without a redundant zero c
     servers: [], busy: false, onAdd() {}, onOpen() {}, onEdit() {}, onToggle() {}, onDelete() {},
   }));
   assert.match(html, /添加外部工具<\/button>/);
-  assert.match(html, /借外部工具之力，拓宽手边边界<\/h2>/);
+  assert.match(html, /连接第一个 MCP 服务器<\/h2>/);
   assert.doesNotMatch(html, /0 个服务器/);
   assert.doesNotMatch(html, /tool_search|STDIO|OAuth/);
 });
@@ -178,6 +183,7 @@ test('zero usage hides empty charts and zero-value workbench behind one first-ru
     '../../shared/ui/InfoHint': { InfoHint: ({ label }) => React.createElement('span', null, label) },
     '../../shared/settings/SettingsPageHeader': { SettingsPageHeader: Header },
     './UsageSparkline': { UsageSparkline: () => null },
+    '../models/ProviderIcon': { ProviderIcon: () => null },
     './usage-presentation': {
       ALL_MODELS: 'all', dayFromToday: () => '2026-11-06', dayKey: () => '2026-11-06',
       heatLevel: () => 0, heatmapDates: () => [], heatmapNavigation: () => null,
@@ -194,4 +200,20 @@ test('zero usage hides empty charts and zero-value workbench behind one first-ru
   assert.doesNotMatch(html, /usage-models-card/);
   assert.doesNotMatch(html, /热力图日期范围/);
   assert.doesNotMatch(html, /这个时间范围内没有模型请求/);
+});
+
+test('settings illustrations replace stacked cards without changing compact rows or duplicating accessible names', () => {
+  const { SettingsEmptyState } = compile('../shared/settings/SettingsEmptyState.tsx', {});
+  for (const scene of ['archives', 'models', 'usage', 'request-events', 'secrets', 'search', 'history', 'downloads']) {
+    const variant = scene === 'models' ? 'stage' : 'panel';
+    const html = renderToStaticMarkup(React.createElement(SettingsEmptyState, { variant, scene, title: '空状态' }));
+    assert.match(html, /<img [^>]*src="[^"]+\.webp"/, scene);
+    assert.match(html, /alt="" aria-hidden="true"/);
+    assert.doesNotMatch(html, /studio-artwork-paper/);
+  }
+  const row = renderToStaticMarkup(React.createElement(SettingsEmptyState, {
+    variant: 'inline', scene: 'secrets', title: '密码库不可用',
+  }));
+  assert.match(row, /data-size="glyph"/);
+  assert.doesNotMatch(row, /studio-artwork-paper|<img/);
 });

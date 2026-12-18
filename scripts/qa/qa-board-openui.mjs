@@ -2,15 +2,15 @@
 import { createRequire } from 'node:module';
 const { parseOpenUI } = createRequire(import.meta.url)('../../electron/main/domains/team/board-openui.cjs');
 import assert from 'node:assert/strict';
-import { mkdir, readFile } from 'node:fs/promises';
+import { mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { createServer } from 'vite';
 import { checkProgress } from './fixtures/board-progress.mjs';
 import { checkBoardReview } from './fixtures/board-review.mjs';
-import { checkComponents, checkInsights } from './fixtures/board-components.mjs';
+import { checkComponents, checkInsights, partialSearchExample, searchExample } from './fixtures/board-components.mjs';
+import { readDeepSeekResponse } from './fixtures/board-deepseek.mjs';
 import { checkTabs } from './fixtures/board-tabs.mjs';
-import prompts from '../../electron/main/core/openui-prompt.cjs';
 import { chromium } from 'playwright-core';
 import { materialFileTheme } from '../icons/material-file-theme.ts';
 
@@ -49,9 +49,7 @@ try {
   page.on('console', line => { if (line.type() === 'error') console.error(line.text().slice(0, 300)); });
   await page.goto(server.resolvedUrls.local[0], { timeout: 60000, waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => window.show, {}, { timeout: 60000 });
-  const example = prompts.OPENUI_PROMPT.split('## 示例\n')[1];
-  const partial = example.slice(0, example.indexOf('checks = SectionItem'));
-  await checkProgress(page, output, parseOpenUI(example), parseOpenUI(partial, { streaming: true }));
+  await checkProgress(page, output, parseOpenUI(searchExample), parseOpenUI(partialSearchExample, { streaming: true }));
   const project = async (input, preview = true, pending = false) => {
     const scene = parseOpenUI(input, { streaming: pending });
     assert.ok(scene);
@@ -111,6 +109,8 @@ follow = FollowUpBlock([FollowUpItem("如何更新快照？"), FollowUpItem("服
   await compare.getByText('显示全部').click();
   assert.equal(await compare.locator('tbody tr').count(), 3);
   await project('root = Card([Steps([StepsItem("读取", "读取记录"), StepsItem("检查", "检查记录"), StepsItem("过滤", "过滤记录"), StepsItem("汇总", "汇总记录"), StepsItem("导出", "导出记录"), StepsItem("归档", "归档记录")])])');
+  const stepByStep = page.getByRole('button', { name: '逐步查看' });
+  await stepByStep.click();
   const pathSelection = page.locator('.answer-path button[aria-pressed=true]');
   await pathSelection.press('End');
   await page.getByText('归档记录').waitFor();
@@ -126,6 +126,7 @@ follow = FollowUpBlock([FollowUpItem("如何更新快照？"), FollowUpItem("服
   const pathItems = Array.from({ length: 15 }, (_, i) => 'StepsItem("阶段 ' + (i + 1) + '","详情 ' + (i + 1) + '")');
   const sequence = 'root = Card([Steps([' + pathItems.join(',') + '])])';
   await project(sequence, true, true);
+  if (await stepByStep.isVisible()) await stepByStep.click();
   await page.getByRole('button', { name: '下一组步骤' }).click();
   await page.getByText('详情 9', { exact: true }).waitFor();
   await shot('pipeline-page');
@@ -141,6 +142,7 @@ follow = FollowUpBlock([FollowUpItem("如何更新快照？"), FollowUpItem("服
   const localSteps = Array.from({ length: 12 }, (_, i) => (i + 1) + '. **处理**：记录 ' + (i + 1)).join('\n');
   await page.evaluate(local => window.show({ alt: '本地排版' }, true, false, false, local), localSteps);
   await page.getByText('记录 1', { exact: true }).waitFor();
+  await stepByStep.click();
   await page.getByRole('button', { name: '下一组步骤' }).click();
   await pathSelection.press('End');
   await page.getByText('记录 12', { exact: true }).waitFor();
@@ -232,12 +234,12 @@ follow = FollowUpBlock([FollowUpItem("如何更新快照？"), FollowUpItem("服
   await detail.getByRole('tab', { name: '对话原文' }).click();
   await detail.locator('.board-detail-answer').getByText('原文').waitFor();
   if (process.argv.includes('--deepseek')) {
-    const saved = async name => JSON.parse(await readFile(path.join(root, '.qa/board-deepseek', name + '.json'), 'utf8')).response;
-    await checkInsights(page, project, shot, await saved('verification'), await saved('metrics'));
+    await checkInsights(page, project, shot, await readDeepSeekResponse('verification'), await readDeepSeekResponse('metrics'));
     for (const name of ['routing','checks','steps','trends','gaps','compare','pipeline']) {
-      const response = await saved(name);
+      const response = await readDeepSeekResponse(name);
       await page.setViewportSize({ width: 860, height: ['trends', 'gaps'].includes(name) ? 1040 : 670 });
       await project(response);
+      if (name === 'pipeline') await stepByStep.click();
       await page.locator(({ routing: '.answer-map-paths button', checks: '.answer-panel', steps: '[data-layout=steps]', trends: '.answer-interval', gaps: '.answer-interval', compare: '.answer-compare tbody tr', pipeline: '.answer-path button' })[name]).first().waitFor();
       if (name === 'routing') {
         await paths.locator('button').last().click();

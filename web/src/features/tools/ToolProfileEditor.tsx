@@ -704,18 +704,11 @@ export function ToolProfileEditor({
       </div>
     </SettingsDialog>
 
-    {detail && <DetailDialog side label="工具详情" className="agent-tool-detail-dialog" onClose={() => setDetail(null)}>
-      {(close, tools) => <>
-      <header className="detail-header">
-        <div className="detail-heading">
-          <span className="detail-icon" aria-hidden="true">{detail.kind === 'tool' ? <Terminal /> : <Package />}</span>
-          <h2><code>{detail.kind === 'command' ? `/${detail.item.name}` : detail.item.name}</code></h2>
-          <p>{detail.item.description}</p>
-        </div>
-        {tools}<button className="icon-button" aria-label="关闭详情" title="关闭" onClick={close}><X /></button>
-      </header>
+    {detail && <DetailDialog side icon={detail.kind === 'tool' ? Terminal : Package} title={detail.kind === 'command' ? `/${detail.item.name}` : detail.item.name} closeLabel="关闭详情" label="工具详情" className="agent-tool-detail-dialog" onClose={() => setDetail(null)}>
+      {(close) => <>
+      <div className="panel-meta">{detail.item.description}</div>
       <div className="detail-body agent-tool-detail-body">
-        <div className={`agent-tool-detail-state ${detailEnabled ? 'is-enabled' : ''}`}>
+        <div className={`panel-block agent-tool-detail-state ${detailEnabled ? 'is-enabled' : ''}`}>
           {detail.kind === 'command' ? <Package aria-hidden="true" /> : detailEnabled ? <Check aria-hidden="true" /> : <CircleAlert aria-hidden="true" />}
           <strong>{detail.kind === 'command' ? '随扩展启停' : detailEnabled ? '已启用' : '已停用'}</strong>
         </div>

@@ -71,6 +71,23 @@ function mockWindowService(t) {
   return { app, nativeTheme, received, ...service };
 }
 
+test('all radius presets match the renderer, menu bar and standalone windows', async t => {
+  const { RADIUS_PRESETS: rendererPresets, normalizePreferences } = await import('../../web/src/shared/lib/preferences.ts');
+  const { resolveWindowAppearance } = require('../../electron/main/domains/appearance/theme.cjs');
+  const { applyAppearance, nativeTheme } = mockWindowService(t);
+  nativeTheme.themeSource = 'light';
+  assert.deepEqual(rendererPresets, RADIUS_PRESETS);
+  assert.deepEqual(RADIUS_PRESETS.rounded, { tag: 5, control: 10, card: 16, panel: 20, round: 999 });
+  for (const [radiusStyle, preset] of Object.entries(rendererPresets)) {
+    assert.equal(normalizePreferences({ radiusStyle }).radiusStyle, radiusStyle);
+    applyAppearance('light', 'ocean', radiusStyle);
+    assert.equal(getRadiusStyle(), radiusStyle);
+    assert.deepEqual(getRadiusPreset(), preset);
+    assert.equal(resolveWindowAppearance(nativeTheme).radiusStyle, radiusStyle);
+  }
+  assert.throws(() => applyAppearance('light', 'ocean', 10), /无效的圆角风格/);
+});
+
 test('Dock follows appearance changes and lets a native icon catalog take over on macOS 26+', t => {
   const { app, nativeTheme, received, watchSystemTheme } = mockWindowService(t);
 

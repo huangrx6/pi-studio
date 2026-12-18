@@ -266,13 +266,31 @@ for (const paletteName of paletteIds) {
         ['--settings-muted', '--settings-card-bg'],
         ['--settings-muted', '--settings-art-surface'],
         ['--accent-foreground', '--accent-soft'],
+        ['--accent', '--surface-canvas'],
+        ['--accent', '--surface-raised'],
+        ['--accent', '--surface-floating'],
+        ['--accent', '--surface-hover'],
+        ['--accent', '--surface-active'],
+        ['--accent', '--composer-surface'],
+        ['--accent', '--field-bg'],
+        ['--on-accent', '--accent'],
+        ['--text', '--accent-soft'],
         ['--on-button', '--button-bg'],
         ['--on-button', '--button-hover'],
+        ['--on-button', '--button-pressed'],
+        ['--accent', '--button-tint'],
+        ['--accent', '--button-tint-hover'],
+        ['--accent', '--button-tint-pressed'],
+        ['--button-secondary-text', '--control-bg'],
+        ['--text', '--control-pressed-bg'],
         ['--error', '--error-soft'],
+        ['--error', '--error-pressed-bg'],
         ['--error-button-text', '--error-button-bg'],
         ['--error-button-text', '--error-button-hover'],
         ['--error-button-text', '--error-button-active'],
         ['--warning', '--warning-soft'],
+        ['--text', '--warning-soft'],
+        ['--muted', '--warning-soft'],
         ['--success', '--success-soft'],
         ['--syntax-keyword', '--code-bg'],
         ['--syntax-string', '--code-bg'],
@@ -299,12 +317,36 @@ for (const paletteName of paletteIds) {
   }
 }
 
-test('solid controls keep white foregrounds across every theme', () => {
-  for (const paletteName of paletteIds) {
+test('buttons and switches use contrasting foregrounds and distinct interaction states', () => {
+  for (const name of paletteIds) {
     for (const mode of ['light', 'dark']) {
-      const t = tokens(mode, paletteName);
-      assert.equal(t['--on-button'], '#ffffff', `${mode} ${paletteName} button foreground`);
-      assert.equal(t['--switch-on-thumb'], '#ffffff', `${mode} ${paletteName} switch thumb`);
+      const t = tokens(mode, name);
+      assert.equal(t['--switch-on-thumb'], t['--paper-white']);
+      assert.equal(t['--on-button'], t['--paper-white']);
+      assert.notEqual(t['--button-bg'], t['--button-hover']);
+      assert.notEqual(t['--button-hover'], t['--button-pressed']);
+      assert.notEqual(t['--control-hover-bg'], t['--control-pressed-bg']);
+      const tints = ['--button-tint', '--button-tint-hover', '--button-tint-pressed'];
+      const distance = tints.map(key => Math.abs(luminance(t[key]) - luminance(t['--surface-raised'])));
+      assert.ok(distance[0] > 0 && distance[0] < distance[1] && distance[1] < distance[2],
+        `${mode} ${name} card actions should gain emphasis on hover and press`);
+      // Graphical controls can be brighter than the 4.5:1 white-text button pair.
+      assert.ok(luminance(t['--control-fill']) > luminance(t['--button-bg']));
+      for (const surface of ['--switch-on-thumb', '--surface-raised', '--surface-canvas', '--surface-floating']) {
+        const [hi, lo] = [luminance(t['--control-fill']), luminance(t[surface])].sort((a, b) => b - a);
+        assert.ok((hi + .05) / (lo + .05) >= 3, `${mode} ${name} --control-fill on ${surface}`);
+      }
+      assert.equal(t['--accent-border'], mode === 'light' ? t['--control-accent'] : t['--accent-dark']);
+      assert.equal(t['--focus-color'], t['--accent-border']);
+      for (const role of ['--button-bg', '--button-hover', '--button-border', '--control-accent', '--focus-color', '--accent-border']) {
+        // On dark elevated surfaces the brighter border defines the edge, even on hover.
+        const surfaces = ['--surface-canvas', '--surface-raised'];
+        if (mode === 'light' || !['--button-bg', '--button-hover'].includes(role)) surfaces.push('--surface-floating', '--surface-active');
+        for (const surface of surfaces) {
+          const [hi, lo] = [luminance(t[role]), luminance(t[surface])].sort((a, b) => b - a);
+          assert.ok((hi + .05) / (lo + .05) >= 3, `${mode} ${name} ${role} on ${surface}`);
+        }
+      }
     }
   }
 });
@@ -312,7 +354,7 @@ test('solid controls keep white foregrounds across every theme', () => {
 test('palette presets keep semantic status colors stable', () => {
   for (const mode of ['light', 'dark']) {
     const base = tokens(mode);
-    assert.equal(base['--accent'], base['--scheme-ocean'], 'the initial document uses ocean blue');
+    assert.equal(base['--theme-swatch'], base['--scheme-ocean'], 'the initial document uses ocean blue');
     for (const paletteName of paletteIds) {
       const current = tokens(mode, paletteName);
       for (const token of ['--success', '--success-soft', '--error', '--error-soft', '--warning', '--warning-soft', '--info', '--info-soft']) {
@@ -322,27 +364,66 @@ test('palette presets keep semantic status colors stable', () => {
   }
 });
 
-test('the workbench uses only canvas and sidebar fills for its resting surfaces', () => {
+test('the workbench maintains ordered surface elevation tiers across both themes', () => {
   for (const mode of ['light', 'dark']) {
-    const fill = tokens(mode)['--surface-chrome'];
     for (const paletteName of paletteIds) {
       const t = tokens(mode, paletteName);
-      for (const key of ['--bg', '--sidebar-bg', '--surface-canvas', '--surface-chrome', '--surface-raised']) {
+      for (const key of [
+        '--bg',
+        '--sidebar-bg',
+        '--surface-canvas',
+        '--surface-chrome',
+        '--surface-inspector',
+        '--surface-raised',
+        '--surface-floating',
+        '--surface-section',
+        '--composer-surface',
+        '--field-bg',
+        '--field-hover-bg',
+        '--field-focus-bg',
+        '--field-elevated-bg',
+        '--field-floating-bg',
+        '--field-group-bg',
+      ]) {
         assert.match(t[key], /^#[\da-f]{6}$/i, `${mode} ${paletteName} ${key} must be opaque`);
       }
       assert.equal(t['--bg'], t['--surface-canvas']);
-      assert.notEqual(t['--bg'], fill);
-      for (const key of ['--sidebar-bg', '--surface', '--surface-soft', '--surface-raised', '--composer-surface', '--settings-control-bg', '--inline-code-bg']) {
-        assert.equal(t[key], fill, `${mode} ${paletteName} ${key} must use the shared fill`);
+      assert.equal(t['--sidebar-bg'], t['--surface-chrome']);
+      assert.notEqual(t['--bg'], t['--surface-chrome']);
+      assert.notEqual(t['--composer-surface'], t['--surface-canvas']);
+      for (const key of ['--surface', '--surface-soft', '--settings-control-bg', '--inline-code-bg']) {
+        assert.equal(t[key], t['--surface-raised'], `${mode} ${paletteName} ${key} must use --surface-raised`);
       }
-      for (const key of ['--surface-floating', '--overlay-surface', '--dialog-surface']) {
-        assert.equal(t[key], t['--studio-surface'], `${mode} ${paletteName} ${key} must use --studio-surface (pure white in light, elevated chrome in dark)`);
+      for (const key of ['--overlay-surface', '--dialog-surface']) {
+        assert.equal(t[key], t['--surface-floating'], `${mode} ${paletteName} ${key} must use --surface-floating`);
       }
       assert.equal(t['--settings-card-bg'], t['--studio-surface']);
-      assert.equal(t['--settings-nav-bg'], t['--studio-surface']);
+      assert.equal(t['--settings-nav-bg'], t['--studio-chrome']);
       assert.equal(t['--settings-page-bg'], t['--studio-background']);
       assert.notEqual(t['--settings-page-bg'], t['--settings-card-bg']);
-      assert.notEqual(t['--surface-hover'], fill, `${mode} hover must be visible on a card`);
+      assert.notEqual(t['--surface-hover'], t['--surface-raised'], `${mode} hover must be visible on a card`);
+      const chromeLum = luminance(t['--surface-chrome']);
+      const inspectorLum = luminance(t['--surface-inspector']);
+      const canvasLum = luminance(t['--surface-canvas']);
+      const raisedLum = luminance(t['--surface-raised']);
+      const floatingLum = luminance(t['--surface-floating']);
+      const sectionLum = luminance(t['--surface-section']);
+      const controlLum = luminance(t['--control-bg']);
+      const groupFieldLum = luminance(t['--field-group-bg']);
+      if (mode === 'light') {
+        assert.equal(t['--surface-canvas'], '#ffffff', 'light canvas must stay crisp white');
+        assert.equal(t['--surface-floating'], '#ffffff', 'light dialogs and popovers must stay pure white');
+        assert.ok(chromeLum < inspectorLum && inspectorLum < canvasLum, 'light surfaces must step cleanly from warm sidebar -> inspector -> white canvas');
+        assert.ok(sectionLum < floatingLum && sectionLum < controlLum && sectionLum < groupFieldLum, 'light dialog sections must recess gently beneath pure white dialog, controls, and inputs');
+      } else {
+        assert.equal(t['--surface-inspector'], t['--surface-canvas'], 'dark inspector must share the deep canvas fill');
+        assert.equal(t['--surface-floating'], t['--surface-canvas'], 'dark dialogs and popovers must share the deep canvas fill');
+        assert.equal(t['--surface-section'], t['--surface-raised'], 'dark dialog sections must match raised card fill');
+        assert.ok(
+          canvasLum < chromeLum && canvasLum < raisedLum && sectionLum < groupFieldLum && sectionLum < controlLum,
+          'dark surfaces must step cleanly: canvas/dialog/inspector -> sidebar & cards/sections -> interactive fields & controls',
+        );
+      }
     }
   }
 });
@@ -391,12 +472,14 @@ test('the first paint uses the same saved appearance as the application', () => 
 });
 
 
-test('each palette has one solid accent shared by buttons, focus and previews', () => {
+test('palette swatches retain the original hue while text, outlines and controls adapt to the surface', () => {
   for (const name of paletteIds) {
     for (const mode of ['light', 'dark']) {
       const t = tokens(mode, name);
-      for (const role of ['--accent', '--accent-hover', '--accent-border', '--button-bg', '--button-hover', '--focus-color', '--data-model-fill']) {
-        assert.equal(t[role], t[`--scheme-${name}`], `${mode} ${name} ${role}`);
+      assert.equal(t['--theme-swatch'], t[`--scheme-${name}`]);
+      assert.equal(t['--button-bg'], t['--action-fill']);
+      for (const role of ['--accent', '--accent-foreground', '--data-model-fill']) {
+        assert.equal(t[role], t[`--accent-${mode}`], `${mode} ${name} ${role}`);
       }
       assert.notEqual(t['--accent-soft'], t['--surface-soft'], `${mode} ${name} --accent-soft must stay visible on cards`);
       assert.notEqual(t['--accent-soft'], t['--surface-canvas'], `${mode} ${name} --accent-soft must stay visible on canvas`);
@@ -459,6 +542,7 @@ test('all floating popovers, dropdowns, menus, and dialogs share the single --di
     ['web/src/styles/app/07-transcript.css', '.composer-picker'],
     ['web/src/shell/styles/spatial.css', '.pi-select-menu.spatial-picker'],
     ['web/src/shell/styles/spatial.css', '.spatial-drawer'],
+    ['web/src/shell/styles/spatial.css', '.studio-sidebar-space-menu'],
     ['web/src/shell/styles/project-launcher.css', '.project-launcher-dialog.settings-dialog'],
     ['web/src/features/models/styles/model-picker-dialog.css', '.thread-picker'],
     ['web/src/features/team/styles/board.css', '.board-modal'],

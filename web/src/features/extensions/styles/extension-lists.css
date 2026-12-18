@@ -16,7 +16,7 @@
 .extension-library-heading h2 {
   margin: 0;
   gap: var(--space-2);
-  font-size: var(--text-subtitle);
+  font-size: var(--text-body);
   font-weight: var(--weight-semibold);
 }
 .extension-library-heading h2 > span {
@@ -86,13 +86,14 @@
   gap: var(--space-4);
 }
 .installed-extension-card {
+  --resource-highlight-inset: 0;
   display: grid;
   background: var(--surface-raised);
   border: 1px solid var(--border);
   border-radius: var(--radius-card);
   overflow: hidden;
 }
-.installed-extension-card:has(.resource-open:hover) { border-color: var(--border-hover); }
+
 .installed-extension-card .extension-card-open {
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto 1fr auto;
@@ -102,7 +103,6 @@
 }
 .installed-extension-card .resource-heading { gap: var(--space-2); }
 .installed-extension-card .resource-mark :is(svg, img) { width: var(--icon-lg); height: var(--icon-lg); object-fit: contain; border-radius: var(--radius-inner); }
-.installed-extension-card .resource-name { font: var(--font-subtitle); }
 .installed-extension-card .resource-heading small { font: var(--font-code); color: var(--muted); }
 .installed-extension-card .resource-state { flex: none; margin-left: auto; }
 .installed-extension-card .resource-description { align-self: start; }
@@ -137,8 +137,9 @@
   background-image: var(--card-stage-glow);
 }
 
-/* Built-in Extensions Collapsible Section */
+/* The “All” view owns the disclosure. Filtered built-ins sit directly under the tabs. */
 .extension-disclosure-card {
+  margin-block-start: var(--space-4);
   border: 1px solid var(--border);
   border-radius: var(--radius-card);
   background: var(--surface-raised);
@@ -161,22 +162,87 @@
   border-end-end-radius: 0;
 }
 
-.builtin-extension-section > .extension-library-items { padding: var(--space-3); }
-.builtin-extension-section .installed-extension-card { background: var(--surface); }
+.builtin-extension-row {
+  --resource-highlight-inset: var(--space-1) 0;
+  --row-padding: var(--space-3);
+  --mark-size: 34px;
+}
+.builtin-extension-section .builtin-extension-list { padding-inline: var(--space-2); }
+.builtin-extension-row + .builtin-extension-row::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  inset-inline: calc(var(--row-padding) + var(--mark-size) + var(--space-3)) var(--row-padding);
+  border-top: 1px solid var(--divider);
+  pointer-events: none;
+}
+.builtin-extension-row .resource-open {
+  grid-template-columns: var(--mark-size) minmax(0, 1fr) auto var(--icon-md);
+  gap: var(--space-3);
+  padding: var(--space-4) var(--row-padding);
+  background: transparent;
+  border: 0;
+}
+.builtin-extension-row .resource-mark {
+  width: var(--mark-size);
+  height: var(--mark-size);
+  border-radius: var(--radius-card);
+  background: var(--accent-tint);
+  color: var(--accent);
+}
+.builtin-extension-row .resource-mark :is(svg, img) {
+  width: var(--icon-lg);
+  height: var(--icon-lg);
+  object-fit: contain;
+}
+.builtin-extension-copy {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-1);
+}
+.builtin-extension-copy .resource-description {
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.builtin-extension-row .resource-state {
+  min-width: 5.4em;
+  white-space: nowrap;
+}
+.builtin-extension-row .builtin-extension-arrow {
+  width: var(--icon-md);
+  height: var(--icon-md);
+  color: var(--faint);
+}
+.builtin-extension-row:is(:hover, :focus-within, [data-panel-trigger]) .builtin-extension-arrow { color: var(--accent); }
+@container (max-width: 560px) {
+  .builtin-extension-row { --row-padding: var(--space-2); --mark-size: 30px; }
+  .builtin-extension-row .resource-heading small { display: none; }
+  .builtin-extension-row .resource-state { min-width: 0; }
+}
 
 .detail-dialog.publisher-trust-dialog { width: min(600px, 92vw); }
 .publisher-trust-dialog .publisher-trust-list { grid-template-columns: minmax(0, 1fr); }
-.extension-display-order { padding: var(--space-3); border-block: 1px solid var(--divider); }
-.extension-display-order > p { color: var(--muted); margin: 0 0 var(--space-2); font: var(--font-description); }
-.extension-order-list { margin: 0; padding: 0; list-style: none; }
+.extension-order-trigger { width: var(--control); padding: 0; }
+.extension-order-trigger[aria-expanded=true] { color: var(--accent); border-color: var(--accent-border); background: var(--accent-tint); }
+.extension-display-order > p { color: var(--muted); margin: 0 0 var(--space-3); font: var(--font-label); }
+.extension-order-list {
+  margin: 0;
+  padding: 0 var(--space-3);
+  list-style: none;
+  background: var(--studio-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+}
 .extension-order-row {
   display: flex;
   align-items: center;
-  gap: var(--settings-row-gap);
-  min-height: var(--settings-row-height);
-  padding-block: var(--settings-row-padding);
-  font: var(--font-body);
+  gap: var(--space-3);
+  min-height: 48px;
+  padding-block: var(--space-2);
+  font: var(--font-label);
 }
+.extension-order-row small { min-width: 2ch; text-align: center; font: var(--font-code); color: var(--muted); }
 .extension-order-row + .extension-order-row { border-top: 1px solid var(--divider); }
 .extension-order-row > :is(svg, img) { flex: none; width: var(--icon-md); height: var(--icon-md); }
 .extension-order-row > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
@@ -187,7 +253,6 @@
   .extension-library-tool { transition: none; }
 }
 
-.pi-side-drawer[data-page] .publisher-trust-dialog { --page-inset: var(--page-list); }
 .pi-side-drawer[data-page] .publisher-trust-list {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr));
   gap: var(--space-4);
@@ -202,3 +267,35 @@
   overflow-wrap: anywhere;
 }
 .pi-side-drawer:not([data-page]) .publisher-trust-key-main { min-width: 0; }
+
+/* A full-width row keeps names, state and capabilities comparable in large libraries. */
+@container (min-width: 721px) {
+  .extension-library-items:has(> :nth-child(9)) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    background: var(--surface-raised);
+    border-radius: var(--radius-card);
+    border: 1px solid var(--border);
+    overflow: hidden;
+  }
+  .extension-library-items:has(> :nth-child(9)) .installed-extension-card {
+    --resource-highlight-inset: var(--space-1);
+    border: none;
+    border-radius: 0;
+    background: none;
+  }
+  .extension-library-items:has(> :nth-child(9)) .installed-extension-card + .installed-extension-card {
+    border-top: 1px solid var(--divider);
+  }
+  .extension-library-items:has(> :nth-child(9)) .extension-card-open {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 32%);
+    grid-template-rows: auto auto;
+    gap: var(--space-1) var(--space-5);
+    padding-block: var(--space-3);
+  }
+  .extension-library-items:has(> :nth-child(9)) .extension-card-foot {
+    grid-area: 1 / 2 / 3;
+    border: none;
+    margin: 0;
+  }
+}

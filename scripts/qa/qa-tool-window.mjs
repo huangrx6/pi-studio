@@ -69,7 +69,8 @@ try {
   await main.keyboard.press('Escape');
   await main.locator('.settings-overlay').waitFor({ state: 'detached' });
 
-  const tools = await openToolPanel(app, main);
+  // The project gallery has no thread status bar. Use the registered toggle shortcut.
+  const tools = await openToolPanel(app, main, () => main.keyboard.press('ControlOrMeta+Alt+Backslash'));
   await tools.getByRole('button', { name: /^新终端/ }).waitFor();
   await tools.locator('.tool-sidebar').waitFor();
   assert.equal(await tools.locator('.tool-window-controls button').count(), 2);
@@ -185,7 +186,9 @@ try {
   if (process.platform === 'darwin') {
     const brand = tools.locator('.spatial-header .spatial-brand');
     assert.equal(await brand.innerText(), 'eave');
-    assert.deepEqual(await brand.boundingBox(), await main.locator('.spatial-header .spatial-brand').boundingBox());
+    const bounds = await brand.boundingBox();
+    const header = await tools.locator('.spatial-header').boundingBox();
+    assert.ok(bounds.x > 0 && bounds.y >= header.y && bounds.y + bounds.height <= header.y + header.height);
     assert.equal(await tools.locator('.tool-sidebar').evaluate(nav => innerHeight - nav.getBoundingClientRect().bottom), 6);
   }
 
@@ -210,7 +213,7 @@ try {
 
   await app.evaluate(({ BaseWindow }, id) => BaseWindow.fromId(id).close(), detachedId);
   await main.waitForFunction(async () => !await window.piApi.toolWindowVisible());
-  await main.getByRole('button', { name: '打开浮动工作区', exact: true }).click();
+  await main.keyboard.press('ControlOrMeta+Alt+Backslash');
   await reattach.waitFor();
   assert.equal(await getGuestId(), guestId);
   await reattach.click();
@@ -234,7 +237,7 @@ try {
 
   const restarted = await launchTestDesktop(workspace, profile, 1100, 760);
   app = restarted.app;
-  await restarted.page.getByRole('button', { name: '打开浮动工作区', exact: true }).waitFor();
+  await restarted.page.locator('.spatial-shell').waitFor();
   const emptyWorkspace = path.join(workspace, 'empty-project');
   await mkdir(emptyWorkspace);
   const restored = await restarted.page.evaluate(async context => {
@@ -252,7 +255,7 @@ try {
   await reopened.getByRole('button', { name: '移回主窗口', exact: true }).waitFor();
   await reopened.locator('webview').waitFor();
   await reopened.waitForFunction(() => window.innerWidth === 720 && window.innerHeight === 480);
-  await restarted.page.getByRole('button', { name: '切换到浮动工作区', exact: true }).click();
+  await restarted.page.evaluate(() => window.piApi.openToolWindow());
   assert.equal(await restarted.page.evaluate(() => window.piApi.toolWindowVisible()), true);
   console.log('Window mode, window size, and the Browser empty-workspace default survive restart.');
 } finally {

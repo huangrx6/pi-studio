@@ -1,8 +1,8 @@
 /** Exercise the shared detail drawer and project files with real Chromium layout. */
 import assert from 'node:assert/strict';
+import { checkPanelEdges } from './fixtures/panel-edges.mjs';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
-import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { _electron } from 'playwright-core';
@@ -11,7 +11,7 @@ import { openToolPanel, hideToolPanel } from './fixtures/tool-panel.mjs';
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const output = path.join(root, '.qa/panel-motion');
 await mkdir(output, { recursive: true });
-const profile = await mkdtemp(path.join(tmpdir(), 'studio-panel-'));
+const profile = await mkdtemp(path.join(output, 'studio-panel-'));
 const env = { ...process.env, PI_STUDIO_USER_DATA: profile, PI_STUDIO_DB: path.join(profile, 'studio.sqlite'), CODEX_HOME: path.join(profile, 'codex') };
 delete env.ELECTRON_RUN_AS_NODE;
 delete env.PI_STUDIO_DEV;
@@ -51,8 +51,12 @@ try {
   async function trace(name, selector, action) {
     await page.evaluate(sel => {
       const samples = [];
-      window.takeSamples = () => { cancelAnimationFrame(id); return samples; };
+      const fades = new Set();
+      window.takeSamples = () => { cancelAnimationFrame(id); return { samples, fades: [...fades] }; };
       function tick() {
+        for (const motion of document.getAnimations()) {
+          if (motion.effect.pseudoElement?.includes('studio-content')) fades.add(motion.animationName);
+        }
         const el = document.querySelector(sel);
         if (el && el.offsetWidth) {
           const box = el.getBoundingClientRect();
@@ -65,40 +69,78 @@ try {
     }, selector);
     await action();
     await page.waitForTimeout(370);
-    const samples = await page.evaluate(() => window.takeSamples());
+    const { samples, fades } = await page.evaluate(() => window.takeSamples());
     console.log(name, samples.length, 'frames', samples[0], '→', samples.at(-1));
-    assert.ok(new Set(samples.map(row => row[0])).size >= 3, name + ' needs intermediate positions');
+    assert.ok(fades.includes('studio-page-leave') && fades.includes('studio-page-arrive'), name + ' needs a crossfade');
+    assert.ok(new Set(samples.map(row => row[3])).size <= 2, name + ' reflowed the source');
     return samples;
   }
   const full = await bodyWidth();
-  const opening = await trace('dock', detail, open);
-  const docked = await bodyWidth();
-  // The slot reserves its final width immediately. Only the panel slides over the gutter.
-  assert.ok(opening.every(([x,,, width]) => width === docked && x >= width + 14), 'opening must not reflow or cover the canvas');
-  assert.ok(Math.abs(opening.at(-1)[0] - docked - 16) <= 2, 'docked panel meets the canvas gutter');
-  assert.ok(docked < full);
-  await shot('docked');
+  const opening = await trace('split', detail, open);
+  assert.ok(opening.every(([, pane, , width]) => Math.abs(width + pane - full) <= 1), 'the panes share the canvas throughout');
+  const frame = page.locator(detail);
+  const drawer = frame.locator('.pi-side-drawer');
+  const initial = await frame.boundingBox();
+  assert.equal(await frame.getAttribute('data-mode'), 'split');
+  await checkPanelEdges(drawer, false);
+  await shot('split');
   const grip = page.getByRole('separator', { name: '调整详情宽度' });
   await grip.press('ArrowLeft');
-  assert.equal(await bodyWidth(), docked - 24);
+  assert.equal((await frame.boundingBox()).width, initial.width + 24);
+  assert.equal(await bodyWidth(), full - initial.width - 24);
   await grip.press('ArrowRight');
-  assert.equal(await bodyWidth(), docked);
+  assert.deepEqual(await frame.boundingBox(), initial);
   await trace('maximize', detail, () => button('放大面板').click());
-  const expanded = await page.locator(detail).boundingBox();
-  assert.equal(expanded.width, 880);
-  assert.equal(expanded.x, (1280 - expanded.width) / 2);
+  await checkPanelEdges(drawer, true);
+  assert.equal(await page.locator('dialog:modal').count(), 0);
   const heading = await page.locator('.studio-panel-heading strong').boundingBox();
-  if (process.platform === 'darwin') assert.ok(heading.x >= 78, 'title must clear the native buttons');
+  if (process.platform === 'darwin') assert.ok(heading.y >= 44 || heading.x >= 78, 'title must clear the native buttons');
   await shot('expanded');
+  async function toggleRail() {
+    const samples = await page.evaluate(async () => {
+      const title = document.querySelector('.studio-panel-tab.is-source');
+      const history = document.querySelector('.studio-sidebar-history');
+      const left = document.querySelector('.studio-sidebar-toggle');
+      const values = [];
+      const start = performance.now();
+      left.click();
+      do {
+        await new Promise(resolve => requestAnimationFrame(resolve));
+        const a = title.getBoundingClientRect();
+        const b = history.getBoundingClientRect();
+        values.push([a.x, a.x - b.right, a.y + a.height / 2 - b.y - b.height / 2]);
+      } while (performance.now() - start < 380);
+      return values;
+    });
+    assert.ok(samples.every(([, gap, center]) => gap >= 0 && Math.abs(center) <= 1), JSON.stringify(samples));
+    assert.ok(new Set(samples.map(row => row[0])).size === 2, 'title moves directly to the final position');
+  }
+  await toggleRail();
+  await page.locator('.studio-sidebar[data-closed=true]').waitFor({ state: 'attached' });
+  await checkPanelEdges(drawer, true);
+  if (process.platform === 'darwin') assert.ok((await drawer.locator('.studio-panel-heading strong').boundingBox()).x >= 78);
+  const history = await page.locator('.studio-sidebar-history').boundingBox();
+  const crumb = frame.locator('.studio-panel-tab.is-source');
+  assert.ok((await crumb.boundingBox()).x >= history.x + history.width, 'source title clears history buttons');
+  await shot('expanded-no-sidebar');
+  await toggleRail();
+  await toggleRail();
+  await crumb.click();
+  await page.locator('.spatial-folder-open').first().waitFor();
+  await frame.locator('.studio-panel-tab:not(.is-source)').click();
+  await page.locator('.studio-panel-frame[data-mode="detail"]').waitFor();
+  assert.equal(await frame.getAttribute('data-mode'), 'detail');
   await trace('restore', detail, () => page.keyboard.press('Escape'));
-  assert.equal(await bodyWidth(), docked);
+  await button('展开侧边栏').click();
+  await page.waitForTimeout(350);
+  assert.equal(await bodyWidth(), full - initial.width);
   await trace('reverse', detail, async () => {
     await button('放大面板').click();
     await page.waitForTimeout(100);
-    await page.locator('[aria-label="还原面板"]').evaluate(el => el.click());
+    await page.locator('[aria-label="退出全屏视图"]').evaluate(el => el.click());
   });
   assert.ok(await page.locator(detail + ':not([data-expanded])').isVisible());
-  assert.equal(await bodyWidth(), docked);
+  assert.equal(await bodyWidth(), full - initial.width);
   await trace('close', detail, () => button('关闭详情').click());
   await page.locator(detail).waitFor({ state: 'detached' });
   assert.equal(await bodyWidth(), full);
@@ -122,12 +164,16 @@ try {
   await page.locator('.file-preview-identity').waitFor();
   const preview = await page.locator('.file-preview-identity').elementHandle();
   await trace('maximize files', files, () => button('放大面板').click());
-  assert.equal((await pane.boundingBox()).width, 1280 * 0.9);
+  await checkPanelEdges(pane, true);
   const tree = await page.locator('.spatial-files-tree').boundingBox();
   const reading = await page.locator('.spatial-files-preview').boundingBox();
   assert.ok(tree.width >= 192 && tree.width <= 236 && reading.x >= tree.x + tree.width - 1, 'side-by-side file explorer');
   await shot('files-expanded');
-  await trace('restore files', files, () => button('还原面板').click());
+  await pane.locator('.studio-panel-tab.is-source').click();
+  await pane.locator('.studio-source-actions .spatial-file-trigger').click({ trial: true });
+  await pane.locator('.studio-panel-tab:not(.is-source)').click();
+  assert.ok(await preview.evaluate(el => el.isConnected), 'switching pages retains the file preview');
+  await trace('restore files', files, () => button('退出全屏视图').click());
   assert.equal((await pane.boundingBox()).width, original.width);
   assert.ok(await preview.evaluate(el => el.isConnected), 'zoom should preserve the file preview');
   await trace('close preview', files, () => button('关闭文件栏').click());
@@ -142,11 +188,14 @@ try {
   await page.waitForTimeout(95);
   await page.locator('[aria-label="关闭详情"]').evaluate(el => el.click());
   await page.locator(detail).waitFor({ state: 'detached' });
-  await resize(980);
+  await resize(880);
   await trace('narrow', detail, open);
+  assert.equal(await frame.getAttribute('data-mode'), 'detail');
+  await checkPanelEdges(drawer, true);
   await shot('narrow');
   await trace('narrow close', detail, () => page.keyboard.press('Escape'));
   await page.locator(detail).waitFor({ state: 'detached' });
+  await resize(1280);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await open();
   await button('放大面板').click();
@@ -154,7 +203,7 @@ try {
   await button('关闭详情').click();
   await page.locator(detail).waitFor({ state: 'detached' });
   await resize(1280);
-  await page.evaluate(() => window.piApi.floatingWorkspaceSetSettings({ enabled: true, emptyPanelAction: 'picker' }));
+  await page.evaluate(() => window.piApi.floatingWorkspaceSetSettings({ enabled: true, emptyPanelAction: 'picker', quitPolicy: 'clear' }));
   const tools = await openToolPanel(app, page, () => page.evaluate(() => window.piApi.openToolWindow()));
   await tools.locator('.tool-sidebar').waitFor();
   const workspace = await page.locator('.spatial-workspace').boundingBox();

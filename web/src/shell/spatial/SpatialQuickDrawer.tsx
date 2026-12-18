@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { type LucideIcon, ArrowDown, ArrowLeft, ArrowUp, Check, CornerDownLeft, Folder, Grid2x2, LayoutDashboard, Search, Settings, X, Zap } from 'lucide-react';
+import { type LucideIcon, ArrowDown, ArrowLeft, ArrowUp, Check, CornerDownLeft, Folder, Grid2x2, LayoutDashboard, Search, Settings2, X, Zap } from 'lucide-react';
 import { menuFocusIndex } from '../../shared/lib/keyboard-navigation';
 import { compactWorkspaceParent } from '../../shared/lib/workspace-path';
 import { useModalDialog } from '../../shared/ui/useModalDialog';
@@ -9,6 +9,8 @@ import type { TeamThread } from '../../types/team';
 import { SUBSTATE_LABEL } from '../../features/team/team-display';
 import type { BoardRoute, SpatialLocation, SpatialRoute } from './spatial-types';
 import { boardLabels, compareBoards, searchMatches, shortPath } from './boards';
+import { CommandPalette } from './CommandPalette';
+import type { PaletteItem } from './command-palette';
 
 export type SwitchMode = 'drawer' | 'search' | 'projects' | 'boards' | 'location';
 export type LocationLink = {
@@ -32,11 +34,15 @@ type DrawerProps = {
   recentBoard?: RecentBoardShortcut;
   backLabel?: string;
   onBack: () => void;
+  paletteItems?: readonly PaletteItem[];
 };
 
 const prompts = { drawer: '快速切换', location: '当前页面', search: '搜索项目或画板', projects: '切换项目', boards: '搜索当前项目的画板' };
 
 export function SpatialQuickDrawer(props: DrawerProps) {
+  if (props.mode === 'search' && props.paletteItems) {
+    return <CommandPalette items={props.paletteItems} onClose={props.onClose} />;
+  }
   return props.mode === 'drawer' || props.mode === 'location' ? <NavigationDrawer {...props} /> : <SearchResults {...props} />;
 }
 
@@ -47,7 +53,7 @@ function NavigationDrawer({ mode, route, onClose, onNavigate, onOpenSettings, lo
     { id: 'desktop', icon: LayoutDashboard, label: '项目空间', select: () => onNavigate({ level: 'desktop' }) },
     { id: 'scratchpad', icon: Zap, label: '临时对话', select: () => onNavigate({ level: 'scratchpad' }) },
     { id: 'capabilities', icon: Grid2x2, label: '能力中心', select: () => onNavigate({ level: 'capabilities', tab: 'plugins' }) },
-    { id: 'settings', icon: Settings, label: '系统设置', select: onOpenSettings },
+    { id: 'settings', icon: Settings2, label: '系统设置', select: onOpenSettings },
   ];
   const close = () => void dismiss(onClose);
   const choose = (link: LocationLink) => {

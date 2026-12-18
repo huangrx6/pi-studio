@@ -37,7 +37,6 @@ const backgrounds = Object.fromEntries(['light', 'dark'].map((theme) => {
 }));
 
 const APPEARANCE_PALETTES = new Set(['ocean', 'teal', 'jade', 'gold', 'amber', 'rose', 'berry', 'slate']);
-const APPEARANCE_RADII = new Set(['square', 'compact', 'standard', 'soft']);
 
 function themeBackground(preference, systemDark) {
   return backgrounds[preference === 'system' ? (systemDark ? 'dark' : 'light') : preference];
@@ -52,7 +51,8 @@ function resolveWindowAppearance(nativeTheme) {
     const db = getStudioDatabase();
     if (typeof db?.getSetting === 'function') {
       palette = String(db.getSetting('studio.app.palette') || '');
-      radiusStyle = String(db.getSetting('studio.app.radiusStyle') || '');
+      const { normalizeRadiusStyle } = require('../../core/app-settings.cjs');
+      radiusStyle = normalizeRadiusStyle(db.getSetting('studio.app.radiusStyle'), '');
       visualStyle = String(db.getSetting('studio.app.visualStyle') || '');
     }
   } catch {
@@ -62,7 +62,7 @@ function resolveWindowAppearance(nativeTheme) {
   return {
     theme,
     palette: APPEARANCE_PALETTES.has(palette) ? palette : '',
-    radiusStyle: APPEARANCE_RADII.has(radiusStyle) ? radiusStyle : '',
+    radiusStyle,
     visualStyle: visualStyle === 'pop3d' || visualStyle === 'sculpture' ? visualStyle : '',
   };
 }

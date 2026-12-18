@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Files, X } from 'lucide-react';
+import { ArrowLeft, Files } from 'lucide-react';
+import filesArt from './assets/empty/file-preview.webp';
 import { DeferredFilePreview } from '../../shared/files/DeferredFilePreview';
-import { DrawerTools, SideDrawer } from '../../shared/ui/SideDrawer';
+import { SideDrawer } from '../../shared/ui/SideDrawer';
 import { WorkspaceFiles } from '../right-panel/WorkspaceFiles';
 import { useDocumentFile } from '../hooks/useDocumentFile';
 import type { DocumentPreview } from '../session/session-file';
@@ -73,18 +74,32 @@ export default function ProjectFiles({
   return (
     <SideDrawer
       id="spatial-files"
-      label="项目文件"
+      label="项目文件" title={selected?.title || '项目文件'}
       icon={Files}
-      itemKey={cwd}
-      expandWidth="wide"
+      itemKey={cwd} layout="workspace"
       className="spatial-files"
-      customHeader
+      closeLabel="关闭文件栏"
+      heading={({ expanded }) => <>
+       {!expanded && selected ? (
+         <button
+           type="button"
+           className="icon-button"
+           aria-label="返回文件树"
+           onClick={() => setSelected(undefined)}
+         >
+           <ArrowLeft />
+         </button>
+       ) : !selected ? (
+         <Files className="studio-panel-mark" aria-hidden="true" />
+       ) : null}
+       {selected ? (
+         <div className="project-preview-tools" ref={setToolbar} data-title={selected.title} />
+       ) : (
+         <strong title={cwd}>项目文件</strong>
+       )}
+      </>}
       onClose={onClose}
-      beforeEscape={({ expanded, toggleSize }) => {
-        if (expanded) {
-          toggleSize();
-          return true;
-        }
+      beforeEscape={() => {
         if (selected) {
           setSelected(undefined);
           return true;
@@ -96,36 +111,8 @@ export default function ProjectFiles({
         return false;
       }}
     >
-      {({ requestClose, expanded }) => (
+      {({ expanded }) => (
         <>
-          <header className="studio-panel-heading">
-            {!expanded && selected ? (
-              <button
-                type="button"
-                className="icon-button"
-                aria-label="返回文件树"
-                onClick={() => setSelected(undefined)}
-              >
-                <ArrowLeft />
-              </button>
-            ) : !selected ? (
-              <Files className="studio-panel-mark" aria-hidden="true" />
-            ) : null}
-            {selected ? (
-              <div className="project-preview-tools" ref={setToolbar} data-title={selected.title} />
-            ) : (
-              <strong title={cwd}>项目文件</strong>
-            )}
-            <DrawerTools />
-            <button
-              type="button"
-              className="icon-button"
-              aria-label="关闭文件栏"
-              onClick={() => requestClose()}
-            >
-              <X />
-            </button>
-          </header>
           <div className={expanded ? 'panel-body is-split' : 'panel-body'}>
             {(expanded || !selected) && (
               <div
@@ -141,9 +128,7 @@ export default function ProjectFiles({
                   toolbar && <Preview tab={selected} toolbar={toolbar} />
                 ) : (
                   <div className="spatial-files-preview-empty">
-                    <span className="spatial-files-preview-empty-icon" aria-hidden="true">
-                      <Files size={17} />
-                    </span>
+                    <img src={filesArt} alt="" />
                     <span>从左侧目录选择文件进行预览</span>
                   </div>
                 )}

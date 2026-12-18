@@ -146,15 +146,9 @@
 .agent-tool-detail-state {
   display: grid; grid-template-columns: var(--icon-md) minmax(0, 1fr); align-items: center;
   gap: var(--space-1) var(--space-2); margin-block-end: var(--space-5);
-  padding: var(--space-3) var(--space-4); border: 1px solid var(--divider);
-  border-radius: var(--radius-control); background: var(--settings-page-bg);
-}
-.agent-tool-detail-state.is-enabled {
-  border-color: var(--success-border);
-  background: var(--success-soft);
 }
 .agent-tool-detail-state > svg { display: block; width: var(--icon-md); height: var(--icon-md); color: var(--muted); }
-.agent-tool-detail-state.is-enabled > svg { color: var(--success); }
+.agent-tool-detail-state.is-enabled > svg { color: var(--accent); }
 .agent-tool-detail-state > strong { font: var(--weight-semibold) var(--text-label)/var(--leading-normal) var(--font); }
 .agent-tool-detail-state > p { grid-column: 2; margin: 0; color: var(--muted); font-size: var(--text-description); }
 .agent-tool-original { margin-block-end: var(--space-4); }

@@ -4,7 +4,6 @@ import type {
   RequestEventItem,
   RequestEventOutcome,
   RequestEventSourceKind,
-  RequestEventsSummary,
   UsageCurrency,
 } from '../../types/usage-types';
 
@@ -157,7 +156,7 @@ export function formatEventCost(
       label: '—',
       title: event.usageIncomplete
         ? '上游流式响应未返回 Token 用量，无法估算费用'
-        : '未匹配到该模型价格；点击行可在详情中配置自定义单价',
+        : '未配置模型单价',
       tone: 'unpriced',
       amount: 0,
     };
@@ -196,19 +195,6 @@ export function formatEventCost(
     tone: inferred ? 'inferred' : 'billed',
     amount: shownAmount,
   };
-}
-
-export function formatSummaryCost(
-  summary: Pick<RequestEventsSummary, 'totalCostUsd' | 'totalNativeCny' | 'totalNativeUsd'>,
-  displayCurrency: UsageCurrency,
-  usdToCnyRate: number,
-): string {
-  const rate = Number.isFinite(usdToCnyRate) && usdToCnyRate > 0 ? usdToCnyRate : 7.2;
-  if (displayCurrency === 'CNY') {
-    const amount = summary.totalNativeCny + summary.totalNativeUsd * rate;
-    return formatCurrencyAmount(amount, 'CNY');
-  }
-  return formatCurrencyAmount(summary.totalCostUsd, 'USD');
 }
 
 export function formatReasoningLabel(reasoning: string): string {
@@ -283,37 +269,37 @@ export function buildEventDiagnostics(event: RequestEventItem): EventDiagnostic[
   if (event.usageIncomplete) {
     list.push({
       tone: 'warning',
-      text: '上游流式响应未返回 Token 用量，速度与费用暂无法计算（部分兼容网关未实现 stream_options.include_usage）。',
+      text: '用量不完整，速度和费用无法计算。',
     });
   }
   if (event.outcome === 'length') {
     list.push({
       tone: 'warning',
-      text: '输出触达最大长度上限（stop_reason = length），回答可能已被截断。',
+      text: '已达输出上限，回答可能被截断。',
     });
   }
   if (event.attempt > 1) {
     list.push({
       tone: 'info',
-      text: `本次为该任务第 ${event.attempt} 次重试请求。`,
+      text: `第 ${event.attempt} 次尝试`,
     });
   }
   if (event.cacheHitRatio !== null && event.cacheHitRatio < 0.4) {
     list.push({
       tone: 'warning',
-      text: `缓存命中率较低（${(event.cacheHitRatio * 100).toFixed(1)}%），可能由系统提示词/工具变更或缓存 TTL 过期导致。`,
+      text: `缓存命中率较低（${(event.cacheHitRatio * 100).toFixed(1)}%）`,
     });
   }
   if (event.ttftMs !== null && event.ttftMs >= 10_000) {
     list.push({
       tone: 'info',
-      text: `首字等待较长（TTFT ${formatLatency(event.ttftMs)}），可能受上游排队或深度思考前摇影响。`,
+      text: `首字等待较长（TTFT ${formatLatency(event.ttftMs)}）`,
     });
   }
   if (event.costBreakdown?.tierAbove) {
     list.push({
       tone: 'info',
-      text: `总输入超过 ${formatCompactTokens(event.costBreakdown.tierAbove)}，本次命中长上下文阶梯定价。`,
+      text: `长上下文阶梯价 · 输入超过 ${formatCompactTokens(event.costBreakdown.tierAbove)}`,
     });
   }
   if (event.costBreakdown?.serviceTierMultiplier && event.costBreakdown.serviceTierMultiplier !== 1) {
@@ -325,12 +311,12 @@ export function buildEventDiagnostics(event: RequestEventItem): EventDiagnostic[
   if (event.costBreakdown?.modelMultiplier !== undefined) {
     list.push({
       tone: 'info',
-      text: `本次使用模型倍率 ×${event.costBreakdown.modelMultiplier}，已替代来源默认倍率。`,
+      text: `模型倍率 ×${event.costBreakdown.modelMultiplier}`,
     });
   } else if (event.costBreakdown?.providerMultiplier && event.costBreakdown.providerMultiplier !== 1) {
     list.push({
       tone: 'info',
-      text: `本次使用来源默认倍率 ×${event.costBreakdown.providerMultiplier}。`,
+      text: `来源默认倍率 ×${event.costBreakdown.providerMultiplier}`,
     });
   }
   return list;

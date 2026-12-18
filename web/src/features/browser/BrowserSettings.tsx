@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  AlertTriangle, AppWindow, Cookie, Download, ExternalLink, History, Link2,
+  AlertTriangle, AppWindow, Cookie, Download, Eraser, ExternalLink, History, Link2,
   Plus, TerminalSquare, Trash2, Upload,
 } from 'lucide-react';
 import { SettingsPageHeader } from '../../shared/settings/SettingsPageHeader';
@@ -464,8 +464,34 @@ export function BrowserSettings({ onOpenBrowser }: { onOpenBrowser?: (url?: stri
   const homepageDirty = (homepageDraft.trim()) !== (prefs?.defaultHomepage || '');
 
   return (
-    <div className="settings-preference-page browser-settings">
-      <SettingsPageHeader title="浏览器" iconPosition="end" iconName="browser" meta="主页、搜索引擎、缩放、内存节省、配置文件、Cookie、密码与扩展。" />
+    <div className="settings-preference-page preference-controls-aligned browser-settings">
+      <SettingsPageHeader
+        title="浏览器"
+        meta={prefs && (
+          <div className="browser-command-lead">
+            <span className={`browser-live-dot${prefs.agentControlEnabled ? ' is-on' : ''}`} aria-hidden="true" />
+            <span>{prefs.agentControlEnabled ? '智能体可操控' : '仅手动浏览'}</span>
+          </div>
+        )}
+        actions={prefs && (
+          <div className="browser-command-actions">
+            <button type="button" className="settings-outline" aria-label="管理浏览历史" aria-haspopup="dialog" onClick={() => setLibraryView('history')}>
+              <History aria-hidden="true" />历史
+            </button>
+            <button type="button" className="settings-outline" aria-label="管理下载历史" aria-haspopup="dialog" onClick={() => setLibraryView('downloads')}>
+              <Download aria-hidden="true" />下载
+            </button>
+            <button type="button" className="settings-outline is-danger" disabled={disabled} onClick={() => void clearData(activeProfile)}>
+              {busy === 'clear' ? '清除中…' : '清除数据'}
+            </button>
+            {onOpenBrowser && (
+              <button type="button" className="settings-save" onClick={() => onOpenBrowser()}>
+                <AppWindow aria-hidden="true" />打开浏览器
+              </button>
+            )}
+          </div>
+        )}
+      />
 
       {!prefs && busy && <PageLoading>正在读取浏览器设置…</PageLoading>}
       {!prefs && !busy && (
@@ -477,37 +503,12 @@ export function BrowserSettings({ onOpenBrowser }: { onOpenBrowser?: (url?: stri
 
       {prefs && (
         <div className={`settings-preference-groups${groupsReveal ? ' settings-async-ready' : ''}`}>
-          {/* 顶部快捷状态栏 */}
-          <div className="settings-preference-card browser-command-bar" role="region" aria-label="快捷操作">
-            <div className="browser-command-lead">
-              <span className={`browser-live-dot${prefs.agentControlEnabled ? ' is-on' : ''}`} aria-hidden="true" />
-              <strong>工作台浏览器</strong>
-              <span>{prefs.agentControlEnabled ? '智能体可操控' : '仅手动浏览'}</span>
-            </div>
-            <div className="browser-command-actions">
-              <button type="button" className="browser-ghost-btn" aria-label="管理浏览历史" aria-haspopup="dialog" onClick={() => setLibraryView('history')}>
-                <History aria-hidden="true" />历史
-              </button>
-              <button type="button" className="browser-ghost-btn" aria-label="管理下载历史" aria-haspopup="dialog" onClick={() => setLibraryView('downloads')}>
-                <Download aria-hidden="true" />下载
-              </button>
-              <button type="button" className="browser-ghost-btn is-danger" disabled={disabled} onClick={() => void clearData(activeProfile)}>
-                {busy === 'clear' ? '清除中…' : '清除数据'}
-              </button>
-              {onOpenBrowser && (
-                <button type="button" className="settings-save" onClick={() => onOpenBrowser()}>
-                  <AppWindow aria-hidden="true" />打开浏览器
-                </button>
-              )}
-            </div>
-          </div>
-
           {/* 1. 基础浏览体验 */}
           <PreferenceGroup title="常规浏览">
             <PreferenceRow
               title="默认主页"
-              description="新标签页打开时自动加载的网址，留空则打开空白起始页"
-              controlClassName="browser-inline-input-control"
+              description="留空时打开空白起始页。"
+              controlClassName="preference-field-control"
               control={(
                 <form
                   className="browser-inline-form"
@@ -533,37 +534,33 @@ export function BrowserSettings({ onOpenBrowser }: { onOpenBrowser?: (url?: stri
             />
             <PreferenceRow
               title="默认搜索引擎"
-              description="在地址栏输入非网址关键词时自动调用"
+              controlClassName="preference-field-control"
               control={(
-                <div className="browser-compact-select">
-                  <Select
-                    value={prefs.defaultSearchEngine || 'google'}
-                    disabled={disabled}
-                    label="默认搜索引擎"
-                    options={SEARCH_ENGINE_CATALOG.map((item) => ({ value: item.id, label: item.label }))}
-                    onChange={(value) => void patch({ defaultSearchEngine: value })}
-                  />
-                </div>
+                <Select
+                  value={prefs.defaultSearchEngine || 'google'}
+                  disabled={disabled}
+                  label="默认搜索引擎"
+                  options={SEARCH_ENGINE_CATALOG.map((item) => ({ value: item.id, label: item.label }))}
+                  onChange={(value) => void patch({ defaultSearchEngine: value })}
+                />
               )}
             />
             <PreferenceRow
               title="默认缩放"
-              description="新建浏览器标签页的默认页面缩放比例"
+              controlClassName="preference-field-control"
               control={(
-                <div className="browser-compact-select">
-                  <Select
-                    value={String(prefs.defaultZoom ?? 100)}
-                    disabled={disabled}
-                    label="默认缩放"
-                    options={ZOOM_OPTIONS}
-                    onChange={(value) => void patch({ defaultZoom: Number(value) })}
-                  />
-                </div>
+                <Select
+                  value={String(prefs.defaultZoom ?? 100)}
+                  disabled={disabled}
+                  label="默认缩放"
+                  options={ZOOM_OPTIONS}
+                  onChange={(value) => void patch({ defaultZoom: Number(value) })}
+                />
               )}
             />
             <PreferenceRow
               title="内存节省"
-              description="休眠闲置的后台标签页以释放内存，再次切回时自动恢复"
+              description="后台标签页闲置后休眠，切回时恢复。"
               control={(
                 <Toggle
                   checked={Boolean(prefs.memorySaverEnabled)}
@@ -577,7 +574,6 @@ export function BrowserSettings({ onOpenBrowser }: { onOpenBrowser?: (url?: stri
               <div className="browser-nested-row">
                 <PreferenceRow
                   title="休眠等待时长"
-                  description="后台标签页闲置超过该时长后自动释放渲染内存（点击中间数值可直接输入）"
                   control={(
                     <Stepper
                       compact
@@ -598,7 +594,6 @@ export function BrowserSettings({ onOpenBrowser }: { onOpenBrowser?: (url?: stri
             )}
             <PreferenceRow
               title="网页外观"
-              description="控制内置浏览器页面的 prefers-color-scheme 与 color-scheme 明暗模式"
               control={(
                 <SegmentedControl
                   label="网页外观"
@@ -611,7 +606,6 @@ export function BrowserSettings({ onOpenBrowser }: { onOpenBrowser?: (url?: stri
             />
             <PreferenceRow
               title="地址栏显示完整网址"
-              description="展开显示协议、完整路径与查询参数"
               control={(
                 <Toggle
                   checked={prefs.showFullUrl}
@@ -624,10 +618,9 @@ export function BrowserSettings({ onOpenBrowser }: { onOpenBrowser?: (url?: stri
           </PreferenceGroup>
 
           {/* 2. 链接与打开行为 */}
-          <PreferenceGroup title="链接与打开方式" description="控制对话、终端与 Markdown 中的链接打开位置与聚焦行为。">
+          <PreferenceGroup title="链接与打开方式">
             <PreferenceRow
               title="网页链接打开位置"
-              description="点击 http(s) 外部网址时的默认打开位置"
               control={(
                 <SegmentedControl
                   label="网页链接打开位置"
@@ -640,7 +633,7 @@ export function BrowserSettings({ onOpenBrowser }: { onOpenBrowser?: (url?: stri
             />
             <PreferenceRow
               title="本地链接打开位置"
-              description="localhost、本地端口与 HTML 文件的默认打开位置"
+              description="包括 localhost、本地端口和 HTML 文件。"
               control={(
                 <SegmentedControl
                   label="本地链接打开位置"
@@ -653,7 +646,7 @@ export function BrowserSettings({ onOpenBrowser }: { onOpenBrowser?: (url?: stri
             />
             <PreferenceRow
               title="在后台打开链接"
-              description="在对话或 Markdown 中点击链接时于后台新建标签页，不打断当前面板焦点"
+              description="适用于对话和 Markdown 中的链接。"
               control={(
                 <Toggle
                   checked={Boolean(prefs.openLinksInBackground)}
@@ -689,7 +682,7 @@ export function BrowserSettings({ onOpenBrowser }: { onOpenBrowser?: (url?: stri
           >
             <PreferenceRow
               title="新标签页配置文件策略"
-              description="共享默认配置文件，或自动为每个工作区分配独立隔离的 Cookie 空间"
+              description="独立模式下，各工作区的 Cookie 互不共享。"
               control={(
                 <SegmentedControl
                   label="新标签页配置文件策略"
@@ -706,18 +699,14 @@ export function BrowserSettings({ onOpenBrowser }: { onOpenBrowser?: (url?: stri
                 const stats = cookieStatsByProfile[profile.id];
                 const cookieCount = stats?.count ?? 0;
                 return (
-                  <div key={profile.id} className={`browser-profile-card${isActive ? ' is-current' : ''}`}>
+                  <div key={profile.id} className="browser-profile-card">
                     <div className="browser-profile-copy">
-                      <div className="browser-profile-title-row">
-                        <strong>{profile.name}</strong>
-                        {isActive && <span className="browser-profile-badge">当前默认</span>}
-                        {profile.builtIn && <span className="browser-profile-meta">内置</span>}
-                      </div>
-                      <small>
+                      <strong>{profile.name}</strong>
+                      {isActive && <span className="browser-profile-badge">当前默认</span>}
+                      {profile.builtIn && <span className="browser-profile-meta">内置</span>}
+                      <small title={stats?.domains?.slice(0, 3).map(d => d.domain).join('、') || undefined}>
                         <Cookie aria-hidden="true" />
-                        {cookieCount > 0
-                          ? `${cookieCount} 条 Cookie${stats?.domains?.length ? ` · ${stats.domains.slice(0, 3).map((d) => d.domain).join('、')}` : ''}`
-                          : '暂无已存储的 Cookie'}
+                        {cookieCount} 条 Cookie
                       </small>
                     </div>
                     <div className="browser-profile-actions">
@@ -733,7 +722,7 @@ export function BrowserSettings({ onOpenBrowser }: { onOpenBrowser?: (url?: stri
                       )}
                       <button
                         type="button"
-                        className="settings-outline browser-compact-btn"
+                        className="settings-outline"
                         disabled={disabled}
                         onClick={() => void importProfileCookies(profile)}
                       >
@@ -745,7 +734,7 @@ export function BrowserSettings({ onOpenBrowser }: { onOpenBrowser?: (url?: stri
                         disabled={disabled || cookieCount === 0}
                         onClick={() => void clearProfileCookies(profile)}
                       >
-                        清除 Cookie
+                        <Eraser aria-hidden="true" />清除 Cookie
                       </button>
                       {!profile.builtIn && (
                         <button
@@ -767,21 +756,22 @@ export function BrowserSettings({ onOpenBrowser }: { onOpenBrowser?: (url?: stri
           </PreferenceGroup>
 
           {/* 4. 媒体与站点能力权限 */}
-          <PreferenceGroup title="媒体与设备权限" description="控制网页对摄像头、麦克风、通知与剪贴板等硬件能力的访问。">
+          <PreferenceGroup title="媒体与设备权限">
             <div className="browser-media-grid">
               {MEDIA_PERMISSION_ITEMS.map((item) => (
-                <div key={item.key} className="browser-media-tile">
-                  <div>
-                    <strong>{item.title}</strong>
-                    <small>{item.description}</small>
-                  </div>
-                  <Toggle
-                    checked={Boolean(mediaPerms[item.key])}
-                    disabled={disabled}
-                    label={item.title}
-                    onChange={(checked) => void toggleMediaPermission(item.key, checked)}
-                  />
-                </div>
+                <PreferenceRow
+                  key={item.key}
+                  title={item.title}
+                  description={item.description}
+                  control={(
+                    <Toggle
+                      checked={Boolean(mediaPerms[item.key])}
+                      disabled={disabled}
+                      label={item.title}
+                      onChange={(checked) => void toggleMediaPermission(item.key, checked)}
+                    />
+                  )}
+                />
               ))}
             </div>
           </PreferenceGroup>
@@ -839,7 +829,6 @@ export function BrowserSettings({ onOpenBrowser }: { onOpenBrowser?: (url?: stri
             />
             <PreferenceRow
               title="页面操作高亮"
-              description="智能体点击、输入或标注元素时在网页上显示高亮与指示框"
               control={(
                 <Toggle
                   checked={prefs.annotatedScreenshots !== 'never'}
@@ -878,7 +867,7 @@ export function BrowserSettings({ onOpenBrowser }: { onOpenBrowser?: (url?: stri
               </form>
               {policies.length === 0 ? (
                 <SettingsEmptyState
-                  variant="inline"
+                  variant="inline" bare
                   scene="permissions"
                   title="此处仅显示设置了自定义权限的网站"
                 />

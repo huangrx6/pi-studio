@@ -1,4 +1,5 @@
-import { FeatureEmptyState } from '../../shared/ui/StudioArtwork';
+import { useResourceFilter } from '../../shared/ui/ResourceFilter';
+import { SettingsEmptyState } from '../../shared/settings/SettingsEmptyState';
 import { Accordion } from '../../shared/ui/Accordion';
 import { Globe, Pencil, Plus, Terminal, Trash2 } from 'lucide-react';
 import { groupMcpServersByOwnership, type McpOwnershipFields } from './mcp-ownership';
@@ -130,12 +131,18 @@ export function McpSettings<T extends McpSettingsServer>({
   onDelete: (name: string) => void;
   onBrowsePlugins?: () => void;
 }) {
-  const groups = groupMcpServersByOwnership(servers);
+  const { visible, toolbar, noResults } = useResourceFilter(servers, '服务器', [
+    { label: '已连接', matches: s => mcpConnectionStatus(s).state === 'connected' },
+    { label: '未连接', matches: s => s.enabled && mcpConnectionStatus(s).state !== 'connected' },
+    { label: '已停用', matches: s => !s.enabled },
+  ], s => [s.name, s.description, s.target, s.transport, s.ownerPluginId]);
+  const groups = groupMcpServersByOwnership(visible);
   const showGroupHeaders = groups.some((group) => group.ownerPluginId);
 
   return (
     <div className="settings-sections mcp-settings">
-      {servers.length ? (
+      {toolbar}
+      {servers.length ? noResults || (
         <div className="mcp-server-groups" aria-label="MCP 服务器">
           {groups.map((group) => {
             if (!group.servers.length && group.ownerPluginId) return null;
@@ -177,21 +184,20 @@ export function McpSettings<T extends McpSettingsServer>({
           })}
         </div>
       ) : (
-        <FeatureEmptyState scene="mcp" heading="h2" title="借外部工具之力，拓宽手边边界">
-          <button
-            type="button"
-            className="settings-save"
-            disabled={busy || refreshBusy}
-            onClick={onAdd}
-          >
-            <Plus aria-hidden="true" />添加外部工具
-          </button>
-          {onBrowsePlugins && (
-            <button type="button" className="settings-outline" data-secondary onClick={onBrowsePlugins}>
-              浏览插件
+        <SettingsEmptyState
+          scene="mcp"
+          heading="h2"
+          title="连接第一个 MCP 服务器"
+          description="添加本地命令或远程服务，选择允许 AI 使用的工具。"
+          actions={<>
+            <button type="button" className="settings-save" disabled={busy || refreshBusy} onClick={onAdd}>
+              <Plus aria-hidden="true" />添加外部工具
             </button>
-          )}
-        </FeatureEmptyState>
+            {onBrowsePlugins && (
+              <button type="button" className="settings-outline" onClick={onBrowsePlugins}>浏览插件</button>
+            )}
+          </>}
+        />
       )}
     </div>
   );

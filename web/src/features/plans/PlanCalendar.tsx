@@ -1,14 +1,12 @@
 import {
-  ArrowUpRight,
   CalendarPlus,
   ChevronLeft,
   ChevronRight,
   Clock,
   Play,
-  Sparkles,
   X,
 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { addPickerDays, isoDay, parseIsoDay } from '../../shared/ui/date-picker';
 import type { PlanDayEntry, PlanWeek, StudioPlan } from '../../types/plans';
 import {
@@ -59,6 +57,7 @@ export function PlanCalendar({
   selected,
   today,
   next,
+  inspectedId,
   workspaceName,
   onSelect,
   onInspectPlan,
@@ -73,6 +72,7 @@ export function PlanCalendar({
   selected: string;
   today: string;
   next?: StudioPlan;
+  inspectedId?: string | null;
   workspaceName: (cwd: string) => string;
   onSelect: (day: string) => void;
   onInspectPlan?: (plan: StudioPlan) => void;
@@ -93,7 +93,8 @@ export function PlanCalendar({
     return n.getHours() * 60 + n.getMinutes();
   });
   const scrollRef = useRef<HTMLDivElement>(null);
-  const hasAutoScrolledRef = useRef(false);
+  const agendaRef = useRef<HTMLDivElement>(null);
+  const ready = Boolean(entries);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -144,19 +145,33 @@ export function PlanCalendar({
     return map;
   }, [entries, dates]);
 
-  // Auto-scroll once on initial load to the earliest event hour (or 07:00) so working hours fill the viewport cleanly
-  useEffect(() => {
-    if (!scrollRef.current || hasAutoScrolledRef.current) return;
-    let earliestHour = 7;
-    if (entries) {
-      const allHours = entries.flat().map((item) => new Date(item.at).getHours());
-      if (allHours.length > 0) {
-        earliestHour = Math.max(0, Math.min(...allHours) - 1);
+  // The split replaces the time grid with an agenda. Position only on reveal,
+  // so background refreshes and resizing do not disturb manual scrolling.
+  const scrollPeriod = mode === 'day' ? selected : dates[0];
+  useLayoutEffect(() => {
+    const grid = scrollRef.current;
+    const agenda = agendaRef.current;
+    if (!grid || !ready) return;
+    const observer = new ResizeObserver(changes => {
+      for (const { target, contentRect } of changes) {
+        if (!contentRect.height) continue;
+        if (target === agenda) {
+          const day = agenda.querySelector<HTMLElement>('[aria-pressed="true"]');
+          const row = day?.parentElement?.querySelector<HTMLElement>('[aria-current="true"]')
+            ?? agenda.querySelector<HTMLElement>('[aria-current="true"]') ?? day;
+          if (row) agenda.scrollTop += row.getBoundingClientRect().top - agenda.getBoundingClientRect().top - 56;
+        } else {
+          const first = grid.querySelector<HTMLElement>('.pcal-compact-pill, .pcal-day-event-card');
+          grid.scrollTop = first ? Math.max(0, first.getBoundingClientRect().top - grid.getBoundingClientRect().top
+            + grid.scrollTop - HOUR_ROW_PX - 10) : HOUR_ROW_PX * 7;
+        }
+        observer.unobserve(target);
       }
-    }
-    scrollRef.current.scrollTop = earliestHour * HOUR_ROW_PX;
-    hasAutoScrolledRef.current = true;
-  }, [entries]);
+    });
+    observer.observe(grid);
+    if (agenda) observer.observe(agenda);
+    return () => observer.disconnect();
+  }, [mode, scrollPeriod, ready]);
 
   const nextAt = next?.nextAt;
   const nextDay = nextAt != null ? isoDay(new Date(nextAt)) : '';
@@ -199,6 +214,7 @@ export function PlanCalendar({
     const matched = plans.find((item) => item.id === entry.planId);
     setClusterModal(null);
     if (entry.status === 'scheduled' && matched && onInspectPlan) {
+      handleSelectDay(isoDay(new Date(entry.at)));
       onInspectPlan(matched);
       return;
     }
@@ -213,7 +229,6 @@ export function PlanCalendar({
 
   return (
     <section className="pcal-board" aria-label="周执行日程工作台">
-      {/* Left Rail: Mini Month Calendar + Glowing Next-Run Spotlight + Active Plans */}
       <aside className="pcal-rail">
         <div className="pcal-mini-card">
           <div className="pcal-mini-head">
@@ -258,67 +273,25 @@ export function PlanCalendar({
           </div>
         </div>
 
-        {/* Next Execution Spotlight Card */}
-        <div className={`pcal-spotlight${next && nextAt != null ? ' is-armed' : ''}`}>
-          <div className="pcal-spotlight-glow" aria-hidden="true" />
-          <div className="pcal-spotlight-inner">
-            <div className="pcal-spotlight-top">
-              <span className="pcal-spotlight-label">
-                <Sparkles size={12} aria-hidden="true" />
-                <span>下次执行</span>
-              </span>
-              {next && nextAt != null && (
-                <span className="pcal-spotlight-pill">
-                  <Clock size={11} aria-hidden="true" />
-                  {formatRelativeCountdown(nextAt)}
-                </span>
-              )}
-            </div>
-
-            {next && nextAt != null ? (
-              <>
-                <button
-                  type="button"
-                  className="pcal-spotlight-hero"
-                  onClick={() => (onInspectPlan ? onInspectPlan(next) : handleSelectDay(nextDay))}
-                >
-                  <time className="pcal-spotlight-clock" dateTime={new Date(nextAt).toISOString()}>
-                    {timeLabel(nextAt)}
-                  </time>
-                  <strong className="pcal-spotlight-title">{next.name}</strong>
-                  <span className="pcal-spotlight-meta">
-                    {shortDate.format(nextAt)} {nextDay === today ? '今天' : '周' + weekdayNames[new Date(nextAt).getDay()]} · {planScopeLabel(next, workspaceName)}
-                  </span>
+        <div className="pcal-next">
+          {next && nextAt != null ? (
+            <>
+              <button type="button" className="pcal-spotlight-hero"
+                onClick={() => onInspectPlan ? onInspectPlan(next) : handleSelectDay(nextDay)}>
+                <span><Clock size={13} />下次执行 · {formatRelativeCountdown(nextAt)}</span>
+                <strong title={next.name}>{next.name}</strong>
+                <time dateTime={new Date(nextAt).toISOString()}>
+                  {shortDate.format(nextAt)} {nextDay === today ? '今天' : '周' + weekdayNames[new Date(nextAt).getDay()]} · {timeLabel(nextAt)}
+                </time>
+              </button>
+              {onRunNow && !next.activeRunId && (
+                <button type="button" className="icon-button" title="立即运行" aria-label={`立即运行 ${next.name}`}
+                  onClick={() => onRunNow(next)}>
+                  <Play size={14} />
                 </button>
-
-                <div className="pcal-spotlight-actions">
-                  {onRunNow && !next.activeRunId && (
-                    <button
-                      type="button"
-                      className="pcal-spot-btn is-primary"
-                      onClick={() => onRunNow(next)}
-                    >
-                      <Play size={12} aria-hidden="true" />
-                      <span>立即运行</span>
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className="pcal-spot-btn"
-                    onClick={() => (onInspectPlan ? onInspectPlan(next) : handleSelectDay(nextDay))}
-                  >
-                    <span>详情</span>
-                    <ArrowUpRight size={12} aria-hidden="true" />
-                  </button>
-                </div>
-              </>
-            ) : (
-              <div className="pcal-spotlight-empty">
-                <strong>— : —</strong>
-                <span>暂无待执行排期</span>
-              </div>
-            )}
-          </div>
+              )}
+            </>
+          ) : <span>暂无待执行排期</span>}
         </div>
 
         {/* Active Plans Quick Legend */}
@@ -463,6 +436,38 @@ export function PlanCalendar({
         )}
 
         {/* Scrollable 24-Hour Fixed-Height Matrix */}
+        {mode === 'week' && (
+          <div className="pcal-week-agenda" ref={agendaRef}>
+            {dates.map((day, idx) => {
+              const items = entries?.[idx] || [];
+              const date = parseIsoDay(day)!;
+              return (
+                <section key={day} aria-label={shortDate.format(date)}>
+                  <button type="button" className="pcal-agenda-date" aria-pressed={day === selected}
+                    onClick={() => { handleSelectDay(day); setMode('day'); }}>
+                    <span>{day === today ? '今天' : '周' + weekdayNames[date.getDay()]}</span>
+                    <strong>{date.getDate()}</strong>
+                  </button>
+                  <div>
+                    {items.map((entry, index) => (
+                      <button type="button" key={index} className="pcal-agenda-event"
+                        aria-current={entry.status === 'scheduled' && entry.planId != null && entry.planId === inspectedId || undefined}
+                        onClick={() => openEntry(entry)}>
+                        <time>{timeLabel(entry.at)}</time>
+                        <strong title={entry.name}>{entry.name}</strong>
+                        <span className={`plan-state state-${entry.status}`}>
+                          {entry.status === 'scheduled' ? '待执行' : runStatus[entry.status]}
+                        </span>
+                      </button>
+                    ))}
+                    {!items.length && <button type="button" className="pcal-agenda-empty"
+                      onClick={() => { handleSelectDay(day); setMode('day'); }}>暂无安排</button>}
+                  </div>
+                </section>
+              );
+            })}
+          </div>
+        )}
         <div className="pcal-grid-scroll" ref={scrollRef}>
           {mode === 'week' ? (
             <div className="pcal-hourly-week">

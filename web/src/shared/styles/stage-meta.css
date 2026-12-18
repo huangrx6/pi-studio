@@ -1,6 +1,5 @@
 /* The same inset and optical baseline for every corner of a full-page stage. */
 .stage-content {
-  --stage-inset: var(--cap-gutter, clamp(20px, 2.2vw, 32px));
   position: relative;
   flex: 1;
   display: flex;
@@ -10,7 +9,7 @@
   gap: var(--space-4);
   width: 100%;
   min-width: 0;
-  padding: 0 var(--stage-inset);
+  padding: 0 var(--page-list);
   box-sizing: border-box;
 }
 
@@ -27,6 +26,7 @@
   font: var(--font-description);
   color: var(--muted);
 }
+.capability-header .stage-meta { padding: 0; min-height: 0; width: auto; max-width: 100%; }
 footer.stage-meta { border-top: 1px solid var(--divider); }
 .stage-meta > :is(span,button) {
   display: inline-flex;

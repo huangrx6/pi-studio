@@ -1,15 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  ArrowUpCircle,
-  Check,
-  ChevronDown,
-  CircleAlert,
-  Download,
-  RefreshCw,
-  ShieldCheck,
-  Sparkles,
-  X,
-} from 'lucide-react';
+import { ArrowUpCircle, Check, ChevronDown, CircleAlert, Download, RefreshCw, ShieldCheck } from 'lucide-react';
 import { useActionConfirmation } from '../../shared/ui/ConfirmDialog';
 import { DetailDialog } from '../../shared/ui/DetailDialog';
 import { errorText } from '../../shared/lib/error-text';
@@ -61,24 +51,6 @@ function headlineFor(snapshot: UpdateSnapshot): string {
   return snapshot.currentVersion ? `v${snapshot.currentVersion}` : 'Weave';
 }
 
-function markTone(state: UpdateSnapshot['state']): string {
-  if (state === 'available' || state === 'downloaded') return 'is-accent';
-  if (state === 'downloading' || state === 'checking') return 'is-busy';
-  if (state === 'error' || state === 'unsupported') return 'is-warn';
-  if (state === 'up-to-date') return 'is-ok';
-  return 'is-quiet';
-}
-
-function MarkIcon({ state }: { state: UpdateSnapshot['state'] }) {
-  if (state === 'downloaded') return <Check aria-hidden="true" />;
-  if (state === 'available') return <Sparkles aria-hidden="true" />;
-  if (state === 'downloading') return <Download aria-hidden="true" />;
-  if (state === 'checking') return <RefreshCw aria-hidden="true" className="is-spinning" />;
-  if (state === 'up-to-date') return <ShieldCheck aria-hidden="true" />;
-  if (state === 'error' || state === 'unsupported') return <CircleAlert aria-hidden="true" />;
-  return <ArrowUpCircle aria-hidden="true" />;
-}
-
 function renderInline(text: string) {
   return parseReleaseNoteInline(text).map((token, index) => {
     if (token.kind === 'strong') return <strong key={index}>{token.text}</strong>;
@@ -104,7 +76,6 @@ function flowStepClass(phase: UpdateFlowPhase | null, step: 'download' | 'verify
 }
 
 function UpdateFlowSteps({ phase }: { phase: UpdateFlowPhase | null }) {
-  if (!phase) return null;
   return <ol className="update-flow" aria-hidden="true">
     <li className={flowStepClass(phase, 'download')}>下载</li>
     <li className={flowStepClass(phase, 'verify')}>校验</li>
@@ -142,14 +113,13 @@ export function UpdateDialog({ snapshot, onClose, onCheck, onDownload, onInstall
     return () => { mountedRef.current = false; };
   }, []);
   useEffect(() => {
-    if (snapshot.state === 'error' && snapshot.error) showToast(snapshot.error, 'error');
     // If quitAndInstall failed asynchronously (transitioning away from downloaded),
     // release the install lock so the user can inspect the error or retry.
     if (pendingRef.current === 'install' && snapshot.state !== 'downloaded') {
       pendingRef.current = null;
       setPendingAction(null);
     }
-  }, [snapshot, showToast]);
+  }, [snapshot.state]);
 
   const progress = normalizeUpdateProgress(snapshot.progress);
   const speed = formatBytes(snapshot.bytesPerSecond);
@@ -170,7 +140,7 @@ export function UpdateDialog({ snapshot, onClose, onCheck, onDownload, onInstall
   const incremental = typeof snapshot.total === 'number' && typeof snapshot.packageSize === 'number'
     && snapshot.total > 0 && snapshot.total < snapshot.packageSize * 0.9;
   const downloadBadge = !showRelease ? '' : snapshot.state === 'downloading'
-    ? (typeof snapshot.packageSize === 'number' ? (incremental ? '增量更新' : '完整更新') : '')
+    ? (total && packageSize ? (incremental ? '增量更新' : '完整更新') : '')
     : snapshot.state === 'available' && packageSize ? `约 ${packageSize}` : '';
 
   const notes = useMemo(() => parseReleaseNotes(snapshot.releaseNotes), [snapshot.releaseNotes]);
@@ -182,15 +152,16 @@ export function UpdateDialog({ snapshot, onClose, onCheck, onDownload, onInstall
     ? `构建 ${snapshot.currentBuildId || '未知'} → ${snapshot.latestBuildId || '未知'}`
     : latestVersion && snapshot.currentVersion ? `当前 v${snapshot.currentVersion}` : '';
 
-  const phaseLabel = verifying
-    ? '校验安装包'
-    : connecting
-      ? '建立连接'
-      : showDownloadProgress
-        ? '下载中'
-        : '';
+  const transferLabel = connecting ? '建立连接'
+    : transferred && total ? `${transferred} / ${total}` : transferred || '正在获取文件大小';
   // 校验阶段强制显示满格，避免还停在 99%。
   const barProgress = verifying ? 100 : progress;
+  const problem = snapshot.state === 'error' || snapshot.state === 'unsupported';
+  const StatusIcon = problem ? CircleAlert
+    : snapshot.state === 'checking' ? RefreshCw
+    : snapshot.state === 'up-to-date' ? ShieldCheck
+    : snapshot.state === 'downloaded' ? Check
+    : showDownloadProgress ? Download : ArrowUpCircle;
 
   async function run(action: UpdateAction, callback: () => Promise<void>) {
     // Event handlers can run twice before React commits the disabled button.
@@ -229,92 +200,57 @@ export function UpdateDialog({ snapshot, onClose, onCheck, onDownload, onInstall
     }
   };
 
-  return <DetailDialog side className={`update-dialog is-${snapshot.state}`} onClose={onClose} label="应用更新" dismissable={!installing}>{(close, tools) => <>
-    <header className="update-header" data-panel-bar>
-      <div className={`update-mark ${markTone(snapshot.state)}`} aria-hidden="true">
-        <MarkIcon state={snapshot.state} />
-      </div>
-      <div className="update-heading">
-        <p className="update-kicker" aria-live="polite">{kickerFor(snapshot)}</p>
-        <h2 className="update-title">{headlineFor(snapshot)}</h2>
-        {subline && <p className="update-subline">{subline}</p>}
-        {meta && <p className="update-meta">{meta}</p>}
-      </div>
-      <div className="update-window-tools">{tools}<button className="icon-button update-close" type="button" aria-label="关闭更新窗口" disabled={installing} onClick={close}><X /></button></div>
-    </header>
-
-    <div className="update-body">
-      {snapshot.state === 'checking' && <section className="update-panel is-busy" aria-live="polite">
-        <span className="update-panel-pulse" aria-hidden="true" />
-        <div>
-          <p className="update-panel-title">正在向更新服务查询</p>
-          <p className="update-description">通常只需几秒。可随时关闭此窗口，检查会在后台继续。</p>
-        </div>
-      </section>}
-
-      {snapshot.state === 'up-to-date' && <section className="update-panel is-ok">
-        <div>
-          <p className="update-panel-title">当前安装已是最新</p>
-          <p className="update-description">
-            {snapshot.checkedAt
-              ? `最近检查于 ${shortDate(new Date(snapshot.checkedAt).toISOString()) || '刚才'}。有新版本时会在顶栏提醒你。`
-              : '有新版本时会在顶栏提醒你，也可随时再检查一次。'}
-          </p>
-        </div>
-      </section>}
-
-      {snapshot.state === 'idle' && <section className="update-panel is-quiet">
-        <div>
-          <p className="update-panel-title">保持 Weave 处于最新构建</p>
-          <p className="update-description">检查不会上传聊天内容。发现新版本后，可先阅读说明再决定是否下载。</p>
-        </div>
-      </section>}
-
-      {showDownloadProgress && <section className={`update-download${verifying ? ' is-verifying' : ''}${connecting ? ' is-connecting' : ''}`} aria-label="更新下载进度">
-        <div className="update-download-head">
-          <div className="update-download-copy">
-            {phaseLabel && <span className="update-phase-label">{phaseLabel}</span>}
-            <span className="update-download-size">{transferred && total ? `${transferred} / ${total}` : transferred || '正在建立下载连接'}</span>
+  return <DetailDialog side icon={ArrowUpCircle} closeLabel="关闭更新窗口" className={`update-dialog is-${snapshot.state}`} onClose={onClose} label="应用更新" dismissable={!installing}>{close => <>
+    <div className="update-body panel-body-scroll">
+      <section className="update-summary">
+        <header className="update-header">
+          <div className="update-heading">
+            <div className="update-status">
+              <StatusIcon className={snapshot.state === 'checking' ? 'spin' : undefined} aria-hidden="true" />
+              <p className="update-kicker" aria-live="polite">{kickerFor(snapshot)}</p>
+            </div>
+            <h2 className="update-title">{headlineFor(snapshot)}</h2>
+            {subline && <p className="update-subline">{subline}</p>}
+            {meta && <p className="update-meta">{meta}</p>}
           </div>
-          <span className="update-download-percent">{barProgress === null ? '正在获取进度' : `${Math.round(barProgress)}%`}</span>
-        </div>
-        <div className="update-progress-track" role="progressbar" aria-label="更新下载进度" aria-valuemin={0} aria-valuemax={100} aria-valuenow={barProgress ?? undefined}>
-          <span style={{ width: `${barProgress ?? 0}%` }} />
-        </div>
-        <div className="update-download-foot">
-          <span>{verifying ? '正在校验安装包…' : speed ? `${speed}/s` : connecting ? '连接更新源…' : ' '}</span>
-          <span>关闭此窗口后，下载仍会继续</span>
-        </div>
-        <UpdateFlowSteps phase={flowPhase} />
-      </section>}
+          <div className="update-satellite" aria-hidden="true" />
+        </header>
 
-      {snapshot.state === 'downloaded' && <section className="update-ready" aria-label="更新已就绪">
-        <UpdateFlowSteps phase={flowPhase} />
-        <div className="update-ready-body">
-          <span className="update-ready-icon" aria-hidden="true"><Check /></span>
-          <div>
-            <p className="update-ready-title">
-              {pendingAction === 'install'
-                ? '正在重启并安装更新…'
-                : `下次启动即为 v${snapshot.latestVersion || snapshot.currentVersion}`}
-            </p>
-            <p className="update-description">
-              {pendingAction === 'install'
-                ? '安装程序启动后会关闭当前窗口。请稍候，不要强制退出。'
-                : '下载与校验已完成。立即安装会重启 Weave；选择稍后安装，将在下次正常退出应用时安装。'}
-            </p>
-          </div>
-        </div>
-      </section>}
+        <div className="update-status-body" key={snapshot.state}>
+          {snapshot.state === 'checking' && <>
+            <div className="update-progress-track is-waiting" aria-hidden="true" />
+            <p>正在查询新版本。关闭面板后，检查会在后台继续。</p>
+          </>}
+          {snapshot.state === 'up-to-date' && <p>
+            {snapshot.checkedAt && Number.isFinite(new Date(snapshot.checkedAt).getTime())
+              ? `上次检查于 ${shortDate(new Date(snapshot.checkedAt).toISOString())}。` : ''}
+            有新版本时，顶栏会提醒你。
+          </p>}
+          {snapshot.state === 'idle' && <p>发现新版本后，你可以先阅读更新内容，再决定是否下载。</p>}
+          {problem && <p className="update-error" role={snapshot.state === 'error' ? 'alert' : 'status'}>
+            {snapshot.error || (snapshot.state === 'error' ? '请检查网络连接后重试。' : '请使用正式安装的桌面应用检查更新。')}
+          </p>}
 
-      {snapshot.state === 'available' && !notes.length && <section className="update-panel is-accent">
-        <div>
-          <p className="update-panel-title">可以开始下载</p>
-          <p className="update-description">下载在后台进行，可继续聊天。完成后顶栏会提示你重启安装。</p>
+          {showDownloadProgress && <section className="update-download" aria-label="更新下载进度">
+            <div className="update-download-head">
+              <span>{verifying ? '校验安装包' : transferLabel}</span>
+              {!verifying && !connecting && speed && <span className="update-speed">{speed}/s</span>}
+              <strong>{barProgress === null ? '正在获取进度' : `${Math.round(barProgress)}%`}</strong>
+            </div>
+            <div className={`update-progress-track${barProgress === null ? ' is-waiting' : ''}`}
+              role="progressbar" aria-label="更新下载进度" aria-valuemin={0} aria-valuemax={100} aria-valuenow={barProgress ?? undefined}>
+              {barProgress !== null && <span style={{ transform: `scaleX(${barProgress / 100})` }} />}
+            </div>
+          </section>}
+          {showRelease && <UpdateFlowSteps phase={flowPhase} />}
+          {snapshot.state === 'available' && <p>下载将在后台进行，完成后可选择重启时间。</p>}
+          {showDownloadProgress && <p>{verifying ? '正在校验安装包，完成后即可安装。' : '关闭此窗口后，下载仍会继续。可从顶栏查看进度。'}</p>}
+          {snapshot.state === 'downloaded' && <p aria-live="polite">
+            {installing ? '正在重启并安装更新，请勿强制退出。'
+              : '下载与校验已完成。选择稍后安装，Weave 将在下次正常退出应用时安装更新。'}
+          </p>}
         </div>
-      </section>}
-
-      {snapshot.state === 'unsupported' && snapshot.error && <p className="update-error">{snapshot.error}</p>}
+      </section>
 
       {showRelease && notes.length > 0 && <section className="update-notes" aria-label="发行说明">
         <div className="update-notes-head">
@@ -330,7 +266,7 @@ export function UpdateDialog({ snapshot, onClose, onCheck, onDownload, onInstall
       </section>}
     </div>
 
-    <footer className="update-footer">
+    <footer className="update-footer panel-footer detail-footer">
       <button type="button" className="settings-outline" disabled={installing} onClick={close}>{snapshot.state === 'downloaded' ? '稍后安装' : snapshot.state === 'available' ? '稍后' : '关闭'}</button>
       {snapshot.state === 'downloaded' ? <button type="button" className="settings-save" disabled={pendingAction !== null} onClick={() => void confirmRestart()}>
         {pendingAction === 'install' ? '正在重启…' : '立即重启并更新'}

@@ -1,8 +1,11 @@
+import { useReorderMotion } from '../../shared/ui/useReorderMotion';
+import { localMotionEnabled } from '../../shared/lib/motion';
+import boardArt from './assets/empty/first-board.webp';
+import searchArt from './assets/empty/find-board.webp';
 import { PageLoading } from '../../shared/ui/PageLoading';
-import { useEffect, useMemo, useState, type CSSProperties } from 'react';
-import { ChevronLeft, GripVertical, Search, Trash2 } from 'lucide-react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { GripVertical, Search, Trash2 } from 'lucide-react';
 import type { TeamBot, TeamEngineInfo, TeamThread, TeamThreadCreateInput, TeamThreadLaunchMode } from '../../types/team';
-import { BoardThumbnailSvg } from '../../shared/sketch/BoardThumbnailSvg';
 import { Select, type SelectOption } from '../../shared/ui/Select';
 import { useActionConfirmation } from '../../shared/ui/ConfirmDialog';
 import { useToast } from '../../shared/ui/Toast';
@@ -16,15 +19,11 @@ import { ThreadModelPicker, type Executor, type ExecutorChoice } from '../../fea
 import { BoardDrawToggle } from '../../features/team/BoardDrawToggle';
 import { TeamRichComposer, type TeamComposerSubmitPayload } from '../../features/team/TeamRichComposer';
 import { BoardStatus } from './BoardStatus';
-import { ProjectCover } from './ProjectCover';
-import { boardCover } from './project-covers';
-import plates from './covers/boards.webp';
 
 type ProjectGalleryViewProps = {
   cwd: string;
   projectName: string;
-  cover?: number;
-  onBack: () => void;
+  cover?: string;
   loadingBoards: boolean;
   threads: TeamThread[];
   bots: TeamBot[];
@@ -41,31 +40,6 @@ const modes: Array<{ value: TeamThreadLaunchMode; label: string; description: st
   { value: 'autonomous', label: '自动交付', description: '自动拆解并行，验收通过后合入', placeholder: '描述需求和验收标准，系统会自动拆解并在本地交付…' },
   { value: 'race', label: '对比两种方案', description: '并行生成两套方案，由你择优', placeholder: '描述任务，两个方案将在独立副本中并行执行…' },
 ];
-
-function GalleryEmptyArt() {
-  return (
-    <div className="spatial-gallery-empty-art" aria-hidden="true">
-      <div className="spatial-empty-orbit" />
-      <svg className="spatial-empty-wires" viewBox="0 0 260 124" fill="none">
-        <path d="M130 34 C130 56, 76 52, 68 72" stroke="var(--border-strong)" strokeWidth="1.2" strokeDasharray="3.5 3.5" strokeLinecap="round" />
-        <path d="M130 34 C130 56, 184 52, 192 72" stroke="var(--accent-border)" strokeWidth="1.25" strokeLinecap="round" />
-        <circle cx="130" cy="34" r="3" fill="var(--spatial-card)" stroke="var(--accent-border)" strokeWidth="1.25" />
-      </svg>
-      <div className="spatial-empty-node is-root">
-        <span className="spatial-empty-dot" />
-        <span className="spatial-empty-bar is-wide" />
-      </div>
-      <div className="spatial-empty-node is-left">
-        <span className="spatial-empty-bar is-short" />
-        <span className="spatial-empty-bar" />
-      </div>
-      <div className="spatial-empty-node is-right">
-        <span className="spatial-empty-bar is-accent" />
-        <span className="spatial-empty-bar is-mid" />
-      </div>
-    </div>
-  );
-}
 
 function QuickLaunch({
   bots,
@@ -205,9 +179,6 @@ function QuickLaunch({
   );
 }
 
-// The four 957 × 266 artwork windows share one sheet, with uneven gutters.
-const platePositions = [6.10, 34.69, 62.70, 90.93];
-
 const filters = { all: '全部', needs_you: '待处理', running: '进行中', answered: '已回复', ready: '待审阅', pending: '待启动', settled: '已完成' };
 
 type SortPreference = { mode: GallerySortMode; dir: GallerySortDir };
@@ -245,7 +216,7 @@ function readManualOrder(cwd: string): string[] {
   }
 }
 
-export function ProjectGalleryView({ cwd, projectName, onBack, threads, onOpenBoard, onDeleteBoard, loadingBoards, ...launch }: ProjectGalleryViewProps) {
+export function ProjectGalleryView({ cwd, projectName, cover, threads, onOpenBoard, onDeleteBoard, loadingBoards, ...launch }: ProjectGalleryViewProps) {
   const confirmation = useActionConfirmation();
   const toast = useToast();
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -272,6 +243,24 @@ export function ProjectGalleryView({ cwd, projectName, onBack, threads, onOpenBo
     [matches, filter, sortPref.mode, sortPref.dir, manualOrder],
   );
 
+  const reorder = useReorderMotion<HTMLDivElement>();
+  const viewport = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (viewport.current) viewport.current.scrollTop = 0;
+    if (reorder.ref.current) delete reorder.ref.current.dataset.arriving;
+  }, [filter, search, reorder.ref]);
+
+  // An initial batch may arrive after the route was painted. Filtering and
+  // pagination must never remount the viewport or replay the entrance.
+  useLayoutEffect(() => {
+    const grid = reorder.ref.current;
+    if (!grid || !localMotionEnabled() || grid.closest('.spatial-workspace')?.querySelector('.page-mask[data-loading=true]')) return;
+    grid.dataset.arriving = '';
+    const done = () => { delete grid.dataset.arriving; };
+    const timer = window.setTimeout(done, 240);
+    return () => { window.clearTimeout(timer); done(); };
+  }, [cwd, loadingBoards, reorder.ref]);
+
   const updateSortPref = (next: SortPreference) => {
     setSortPref(next);
     try { localStorage.setItem(SORT_PREF_KEY, JSON.stringify(next)); } catch { /* ignore */ }
@@ -280,6 +269,7 @@ export function ProjectGalleryView({ cwd, projectName, onBack, threads, onOpenBo
   const commitReorder = (sourceId: string, targetId: string) => {
     if (!sourceId || !targetId || sourceId === targetId) return;
     const nextOrder = reorderBoardIds(visible.map(t => t.id), manualOrder, sourceId, targetId);
+    reorder.record();
     setManualOrder(nextOrder);
     try { localStorage.setItem('studio.gallery.order:' + cwd, JSON.stringify(nextOrder)); } catch { /* ignore */ }
     if (sortPref.mode !== 'manual') {
@@ -315,7 +305,6 @@ export function ProjectGalleryView({ cwd, projectName, onBack, threads, onOpenBo
     const summary = (thread.lastError && thread.displayState === 'needs_you' && summarizeBoardError(thread.lastError))
       || thread.resultEnvelope?.summary || (thread.description !== thread.title && thread.description)
       || thread.branchName || (executor + ' · #' + thread.seqNo);
-    const artwork = boardCover(thread.id, thread.title);
     const isDragging = dragId === thread.id;
     const isDropTarget = dropTargetId === thread.id && dragId !== null && dragId !== thread.id;
     return (
@@ -358,23 +347,6 @@ export function ProjectGalleryView({ cwd, projectName, onBack, threads, onOpenBo
           aria-label={`打开画板 ${thread.title}`}
           onClick={() => { if (!dragId) onOpenBoard(thread.id); }}
         />
-        <div className="gallery-preview">
-          {workers.length ? <>
-            <BoardThumbnailSvg data={{ state: thread.displayState, hasWinner: !!thread.winnerThreadId, childCount: workers.length }} />
-            <div className="gallery-workers">
-              {workers.slice(0, 3).map(worker => <span key={worker.id}>
-                <i className="spatial-state-dot" data-state={stateOf(worker)} />
-                <span>{worker.title}</span>
-                <small>{filters[stateOf(worker)]}</small>
-              </span>)}
-              {workers.length > 3 && <small>另有 {workers.length - 3} 个分支</small>}
-            </div>
-          </> : artwork.plate !== undefined
-            ? <span className="gallery-plate" aria-hidden="true" style={{
-                backgroundImage: `url("${plates}")`, backgroundPositionY: platePositions[artwork.plate] + '%',
-              }} />
-            : <ProjectCover value={artwork.cover} />}
-        </div>
         <span className="gallery-actions">
           {allowDrag && <GripVertical size={13} className="spatial-board-grip" aria-hidden="true" />}
           {onDeleteBoard && (
@@ -396,8 +368,8 @@ export function ProjectGalleryView({ cwd, projectName, onBack, threads, onOpenBo
           )}
         </span>
         <div className="gallery-caption">
-          <strong>{thread.title}</strong>
           <BoardStatus board={thread} />
+          <strong>{thread.title}</strong>
           <span className="gallery-summary">
             <span>{summary}</span>
             {thread.changedFiles > 0 && <span className="spatial-diff-stat">
@@ -407,6 +379,16 @@ export function ProjectGalleryView({ cwd, projectName, onBack, threads, onOpenBo
           </span>
           <time dateTime={new Date(thread.updatedAt).toISOString()}>{formatRelativeTime(thread.updatedAt)}</time>
         </div>
+        {workers.length > 0 && (
+          <div className="gallery-workers">
+            {workers.slice(0, 3).map(worker => <span key={worker.id}>
+              <i className="spatial-state-dot" data-state={stateOf(worker)} />
+              <span>{worker.title}</span>
+              <small>{filters[stateOf(worker)]}</small>
+            </span>)}
+            {workers.length > 3 && <small>另有 {workers.length - 3} 个分支</small>}
+          </div>
+        )}
       </article>
     );
   }
@@ -429,30 +411,27 @@ export function ProjectGalleryView({ cwd, projectName, onBack, threads, onOpenBo
       <div className="project-gallery-stage">
         <header className="gallery-header">
           <div className="gallery-identity">
-            <button className="gallery-back" type="button" aria-label="返回项目空间" title="返回项目空间" onClick={onBack}>
-              <ChevronLeft size={16} />
-            </button>
+            {cover && <img src={cover} alt="" draggable={false} />}
             <div className="gallery-project-chip" title={cwd}>
               <h1>{projectName}</h1>
-              {!loadingBoards && (
-                <>
-                  <span className="gallery-chip-sep" aria-hidden="true" />
-                  <span className="gallery-chip-count">
-                    {search || filter !== 'all' ? `${visible.length} / ${roots.length}` : roots.length}
-                  </span>
-                </>
-              )}
+              <div className="gallery-summary-line">
+                {!loadingBoards && <>
+                  <span>{search || filter !== 'all'
+                    ? `匹配 ${visible.length} 张，共 ${roots.length} 张`
+                    : `${roots.length} 张画板`}</span>
+                  {activeSummary.needsYou > 0 && (
+                    <span className="spatial-folder-pill" data-state="needs_you">
+                      <i className="spatial-state-dot" data-state="needs_you" />{activeSummary.needsYou} 待处理
+                    </span>
+                  )}
+                  {activeSummary.running > 0 && (
+                    <span className="spatial-folder-pill" data-state="running">
+                      <LiveIndicatorGlyph />{activeSummary.running} 运行中
+                    </span>
+                  )}
+                </>}
+              </div>
             </div>
-            {activeSummary.needsYou > 0 && (
-              <span className="spatial-folder-pill" data-state="needs_you">
-                <i className="spatial-state-dot" data-state="needs_you" />待处理 · {activeSummary.needsYou}
-              </span>
-            )}
-            {activeSummary.running > 0 && (
-              <span className="spatial-folder-pill" data-state="running">
-                <LiveIndicatorGlyph />运行中 · {activeSummary.running}
-              </span>
-            )}
           </div>
           {!!roots.length && (
             <div className="gallery-list-actions">
@@ -478,21 +457,23 @@ export function ProjectGalleryView({ cwd, projectName, onBack, threads, onOpenBo
           <QuickLaunch cwd={cwd} {...launch} />
         </div>
 
-        <div className="gallery-scroll" key={filter + ':' + search}>
+        <div className="gallery-scroll" ref={viewport}>
           {loadingBoards ? <PageLoading>正在读取画板…</PageLoading> : visible.length ? (
-            <div className="spatial-board-grid">
+            <div ref={reorder.ref} className="spatial-board-grid">
               {visible.map((t, i) => renderCard(t, true, i))}
             </div>
           ) : roots.length ? (
             <div className="spatial-empty-card spatial-filter-empty">
+              <img src={searchArt} alt="" />
               <strong>没有符合条件的画板</strong>
               <span>当前筛选条件下暂无画板记录。</span>
               <button type="button" className="spatial-secondary-btn" onClick={() => { setQuery(''); setFilter('all'); }}>显示全部</button>
             </div>
           ) : (
-            <section className="spatial-gallery-empty" aria-label="空白画板">
-              <GalleryEmptyArt />
-              <p className="spatial-gallery-empty-quote">空白是所有分支的起点</p>
+            <section className="spatial-empty-card spatial-gallery-empty" aria-label="空白画板">
+              <img src={boardArt} alt="" />
+              <strong>还没有画板</strong>
+              <span>在上方输入任务，创建第一张画板。</span>
             </section>
           )}
         </div>

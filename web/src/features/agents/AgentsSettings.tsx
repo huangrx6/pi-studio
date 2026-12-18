@@ -35,12 +35,7 @@ export function AgentsSettings({
 
   return (
     <div className="settings-preference-page agents-settings">
-      <SettingsPageHeader
-        title="执行与协作"
-        iconPosition="end"
-        iconName="terminal"
-        meta="管理默认执行引擎与本机命令行 AI 工具，以及多任务并发、画板图解与代码交付策略。"
-      />
+      <SettingsPageHeader title="执行与协作" />
 
       <div className="agents-subtabs">
         <SettingsTabs

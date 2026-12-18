@@ -2,10 +2,11 @@
 .spin { animation: loading-spin var(--loading-spin-duration) linear infinite; }
 @keyframes loading-spin { to { transform: rotate(1turn); } }
 
+.loading-indicator { flex: none; }
+.loading-indicator > path { stroke-width: 2.6; }
 .loading-state > .loading-indicator {
   width: var(--loading-icon-size);
   height: var(--loading-icon-size);
-  flex: none;
 }
 
 /* Custom extension fallbacks and inline loaders use the same quiet entrance. */
@@ -40,20 +41,13 @@
   justify-content: center;
   align-items: center;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-2);
   padding: var(--space-3);
   text-align: center;
 }
 .loading-state--section { min-height: var(--loading-section-height); }
 .loading-state--panel { height: 100%; min-height: var(--loading-section-height); flex: 1 1 auto; align-self: stretch; }
-.loading-weave.studio-weave {
-  width: var(--loading-panel-icon-size);
-  height: var(--loading-panel-icon-size);
-}
-@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
-  :root:not([data-reduced-motion="true"]) .loading-weave { animation: loading-breathe 1.5s ease-in-out infinite; }
-}
-@keyframes loading-breathe { 50% { opacity: .45; } }
+.loading-state--section .loading-weave { --loading-mark-size: 24px; }
 :root[data-reduced-motion="true"] :is(.spin,.loading-placeholder,.loading-state) { animation: none; }
 @media (prefers-reduced-motion: reduce) {
   .spin,

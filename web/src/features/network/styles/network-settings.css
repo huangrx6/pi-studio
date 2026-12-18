@@ -29,7 +29,8 @@
 .network-mode.is-selected::after {
   content: '';
   position: absolute;
-  top: var(--space-3);
+  top: 50%;
+  transform: translateY(-50%);
   inset-inline-end: var(--space-3);
   width: 6px;
   height: 6px;
@@ -69,7 +70,6 @@
 }
 .network-mode-icon svg { width: var(--icon-sm); height: var(--icon-sm); }
 .network-mode-head strong { font: var(--font-label); color: var(--text); overflow-wrap: anywhere; }
-.network-mode small { color: var(--muted); font: var(--font-description); overflow-wrap: anywhere; }
 .network-mode-fieldset:disabled .network-mode,
 .network-mode-fieldset:disabled .network-mode input { cursor: wait; }
 

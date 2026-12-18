@@ -316,7 +316,7 @@
   height: 24px;
   border-radius: 50%;
   border: 2px solid transparent;
-  color: var(--on-button);
+  color: var(--on-accent);
   transition: transform 150ms ease, border-color var(--transition-fast);
 }
 
@@ -638,7 +638,7 @@
   width: 18px;
   height: 18px;
   border-radius: var(--radius-round);
-  background: var(--accent);
+  background: var(--button-bg);
   color: var(--on-button);
   display: inline-flex;
   align-items: center;

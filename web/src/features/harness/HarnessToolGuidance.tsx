@@ -51,10 +51,10 @@ function ToolNamePicker({ tools, used, onChoose, onCancel }: {
       <button type="button" className="icon-button" aria-label="取消选择工具" title="取消选择" onClick={onCancel}><X /></button>
     </div>
     <div className="harness-tool-options" id={listId} role="listbox" aria-label="工具名称">
-      {options.map((tool, i) => <button key={tool} id={listId + '-' + i} type="button" role="option" tabIndex={-1}
+      {options.map((tool, i) => <button key={tool} id={listId + '-' + i} type="button" role="option" tabIndex={-1} data-overflow-hint=""
         aria-selected={i === selected} onMouseMove={() => setIndex(i)} onMouseDown={event => event.preventDefault()} onClick={() => onChoose(tool)}>
         {custom && tool === name ? <><Plus aria-hidden="true" /><span>使用自定义名称</span></> : <Terminal aria-hidden="true" />}
-        <code>{tool}</code>
+        <code data-hint-text="">{tool}</code>
       </button>)}
     </div>
     {(issue || !options.length) && <p id={listId + '-hint'} className="harness-picker-hint" role="status">{issue || '输入工具名称即可添加说明。'}</p>}

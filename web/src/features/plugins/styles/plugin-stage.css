@@ -24,7 +24,7 @@
   min-height: 100%;
   display: flex;
   flex-direction: column;
-  padding: var(--space-7) var(--cap-gutter, clamp(20px, 2.2vw, 32px)) var(--space-6);
+  padding: var(--space-7) var(--page-padding) var(--space-6);
   box-sizing: border-box;
   overflow-x: clip;
 }
@@ -32,45 +32,12 @@
 .plg-workspace-shell {
   position: relative;
   width: 100%;
-  max-width: 1120px;
+  max-width: var(--page-list-width);
   min-height: calc(100vh - 116px);
   margin: 0 auto;
   display: flex;
   flex-direction: column;
   gap: var(--space-5);
-}
-
-/* ---- Editorial Hero Header ---- */
-.plg-workspace-hero {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: var(--space-3) var(--space-5);
-  padding-top: var(--space-1);
-}
-
-.plg-workspace-hero-left {
-  display: grid;
-  gap: var(--space-1);
-  min-width: 0;
-  max-width: 68ch;
-}
-
-.plg-workspace-title-row {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-
-.plg-workspace-title-row h1 {
-  margin: 0;
-  color: var(--text);
-  font-size: var(--text-display);
-  font-weight: var(--weight-semibold);
-  letter-spacing: -0.025em;
-  line-height: var(--leading-tight);
 }
 
 .plg-status-pill {
@@ -111,49 +78,14 @@
   background: currentColor;
 }
 
-.plg-workspace-sub {
-  display: inline-flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-  color: var(--muted);
-  font-size: var(--text-description);
-  line-height: var(--leading-normal);
-}
-
-.plg-workspace-actions {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  max-width: 100%;
-  gap: var(--space-2);
-}
-
-.plg-workspace-actions > :is(.primary-button, .secondary-button, .settings-outline, .settings-add-button, .icon-button),
-.settings-content .plg-workspace-actions > :is(.primary-button, .secondary-button, .settings-outline, .settings-add-button, .icon-button) {
+.library-tools { display: contents; }
+.plg-workspace .library-tools > button {
   height: var(--control);
   min-height: var(--control);
-  box-sizing: border-box;
-  border-radius: var(--radius-control);
 }
-
-.plg-workspace-actions > .icon-button,
-.settings-content .plg-workspace-actions > .icon-button {
-  width: var(--control);
-}
-
-.plg-workspace-actions > .settings-outline,
-.plg-workspace-actions > .icon-button {
-  border: 1px solid var(--border-strong);
-  background: var(--control-bg);
-  color: var(--text);
-}
-
-.plg-workspace-actions > .settings-outline:hover:not(:disabled),
-.plg-workspace-actions > .icon-button:hover:not(:disabled) {
-  border-color: var(--border-hover);
-  background: var(--control-hover-bg);
-  color: var(--text);
+.plg-workspace .capability-header-actions:has(.plugin-catalog-search) {
+  flex: 1 1 250px;
+  max-width: 440px;
 }
 
 /* ---- Main workspace body ---- */
@@ -172,12 +104,136 @@
 }
 
 /* ---- Responsive Container Queries ---- */
-@container plugin-hub (max-width: 660px) {
-  .plg-workspace-actions > .settings-outline { width: var(--control); padding-inline: 0; }
-  .plg-workspace-actions > .settings-outline > span { display: none; }
+@container plugin-hub (max-width: 760px) {
+  .plg-workspace .capability-header-description { display: none; }
 }
-@container plugin-hub (max-width: 560px) {
-  .plg-workspace {
-    padding: var(--space-5) var(--space-4);
+
+/* Empty libraries own their illustration. With data, keep the connection print by MCP and the book by sources. */
+.plg-workspace[data-section='plugins'] { --library-image: url('../assets/plugins.webp'); }
+.plg-workspace[data-section='skills'] { --library-image: url('../assets/skills.webp'); }
+.plg-workspace[data-section='extensions'] { --library-image: url('../assets/extensions.webp'); }
+.plg-workspace[data-section='mcp'] { --library-image: url('../assets/mcp.webp'); }
+
+@container plugin-hub (min-width: 761px) {
+  .plg-workspace[data-section="skills"]:not(:has(.empty-state-stage)) .skill-hub-empty:not(.is-error)::before {
+    content: '';
+    width: 88px;
+    height: 56px;
+    background: var(--library-image) center / contain no-repeat;
   }
+  .plg-workspace[data-section="mcp"]:not(:has(.empty-state-stage)) .capability-header {
+    padding-inline-start: 88px;
+    background: var(--library-image) no-repeat left center / 76px auto;
+  }
+}
+.plg-workspace .empty-state-stage .studio-artwork {
+  width: clamp(132px, 29cqi, 248px);
+  aspect-ratio: 3 / 2;
+  background: var(--library-image) center / contain no-repeat;
+}
+.plg-workspace .empty-state-stage .studio-artwork svg { display: none; }
+.plg-workspace .empty-state-stage {
+  padding: var(--space-5) var(--space-6);
+  background: var(--library-wash);
+  border-radius: var(--radius-panel);
+}
+.plg-workspace .empty-state-copy { gap: var(--space-2); }
+.plg-workspace .empty-state-copy :is(h2,h3) { font: var(--font-title); }
+.plg-workspace :is(.resource-filters,.plugin-catalog-filters) {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding-block: var(--space-2);
+  background: var(--spatial-paper);
+  border-bottom: 1px solid var(--divider);
+}
+.plg-workspace :is(.resource-categories, .plugin-status-tabs) {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+  padding: 0;
+  border: none;
+  background: none;
+  margin-inline-end: auto;
+}
+.plg-workspace :is(.resource-categories, .plugin-status-tabs) button {
+  height: var(--control);
+  padding: 0;
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  box-shadow: none;
+  font: var(--font-label);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.plg-workspace :is(.resource-categories, .plugin-status-tabs) button:hover { color: var(--text); }
+.plg-workspace :is(.resource-categories, .plugin-status-tabs) :is([aria-pressed=true],[aria-selected=true]) {
+  color: var(--text);
+  border-bottom-color: var(--accent);
+}
+.plg-workspace .resource-search {
+  position: relative;
+  flex: 0 1 210px;
+  min-width: 0;
+}
+.plg-workspace .resource-search input {
+  width: 100%;
+  padding-inline-start: calc(var(--space-5) + var(--icon-sm));
+}
+.plg-workspace .resource-search svg {
+  position: absolute;
+  inset-inline-start: var(--space-3);
+  top: 50%;
+  transform: translateY(-50%);
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  color: var(--muted);
+  pointer-events: none;
+}
+.resource-no-results {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  padding-block: var(--space-8);
+  font: var(--font-body);
+  color: var(--muted);
+}
+.plg-workspace .resource-item { scroll-margin-block-start: 120px; }
+@container plugin-hub (max-width: 640px) {
+  .plg-workspace .resource-search { flex: 1 1 160px; }
+  .plg-workspace :is(.resource-categories,.plugin-status-tabs) { flex-basis: 100%; gap: var(--space-3); }
+}
+
+.plg-workspace .resource-filters + :is(.extension-library-items, .skill-groups-stack) { margin-top: var(--space-3); }
+.plg-workspace .resource-categories button { flex: none; }
+.plg-workspace .resource-categories { max-width: 100%; }
+.plg-workspace .empty-state-copy p { font: var(--font-label); font-weight: var(--weight-regular); }
+@container plugin-hub (max-width: 510px) {
+  .plg-workspace .empty-state-stage:has(.studio-artwork) {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    text-align: center;
+  }
+  .plg-workspace .empty-state-stage .studio-artwork { grid-row: 1; }
+  .plg-workspace .empty-state-copy { justify-items: center; }
+}
+
+/* In split view the window bar names the page. Use the space below for controls. */
+.spatial-stage:has(> .studio-panel-outlet > [data-mode="split"]) .plg-workspace {
+  .capability-header { padding-inline-start: 0; background: none; }
+  .catalog-spotlight { display: none; }
+  .capability-header-actions:has(.plugin-catalog-search) { max-width: none; }
+  .plugin-catalog-search { flex: 1 1 110px; }
+  .resource-filters, .plugin-catalog-filters { padding-top: 0; }
+  .resource-categories, .plugin-status-tabs { flex-basis: auto; gap: var(--space-3); }
+  .resource-search:not(.plugin-catalog-search) { flex: 1 1 140px; max-width: 260px; }
+  .plugin-catalog-filters > .pi-select { flex: 0 1 120px; }
 }

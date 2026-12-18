@@ -12,6 +12,12 @@
   color: var(--art-ink);
   pointer-events: none;
 }
+.studio-artwork.settings-illustration {
+  height: auto;
+  aspect-ratio: 32 / 25;
+  object-fit: contain;
+  user-select: none;
+}
 .studio-artwork[data-size=large] { width: clamp(110px, 13cqi, 148px); }
 .studio-artwork[data-size=glyph] { width: 20px; aspect-ratio: 1; }
 .studio-artwork .studio-artwork-paper {
@@ -33,7 +39,6 @@
   top: 31%;
   left: 40%;
   transform: rotate(7deg);
-  stroke-width: 1.55;
   color: inherit;
 }
 .studio-artwork[data-size=glyph] > svg.lucide { width: 100%; inset: 0; transform: none; }

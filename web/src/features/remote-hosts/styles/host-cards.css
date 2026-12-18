@@ -1,7 +1,3 @@
-/* ==========================================================================
- * Per-Page Distinct Compositions & Populated Layouts (4 Unique Identities)
- * ========================================================================== */
-
 .rh-stage-body {
   flex: 1;
   width: 100%;
@@ -44,85 +40,70 @@
   border-radius: var(--radius-card);
   border: 1px solid var(--border);
   background: var(--surface-raised);
-  box-shadow: var(--shadow-float);
+  container: host-card / inline-size;
+  min-width: 0;
   overflow: hidden;
-  transition: border-color var(--transition-fast), transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: background-color var(--transition-fast), border-color var(--transition-fast);
 }
-.rh-notch-card:hover {
+.rh-notch-grid .rh-notch-card:hover {
   border-color: var(--border-hover);
-  transform: translateY(-2px);
+  background: var(--surface-hover);
 }
-
+.rh-notch-grid .rh-notch-card[data-selected] {
+  border-color: var(--accent-border);
+  background: var(--accent-tint);
+}
 .rh-notch-hit {
   display: flex;
   flex-direction: column;
+  gap: var(--space-3);
+  width: 100%;
   flex: 1;
-  padding: 0;
+  padding: var(--space-4);
   border: 0;
+  color: inherit;
   background: transparent;
   text-align: left;
   cursor: pointer;
 }
-
-/* 顶部露出真实 3D 算力棱柱 / 自定义封面光幕窗口 */
-.rh-notch-banner {
-  position: relative;
+.rh-host-cover {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-2);
+}
+.rh-host-cover img {
+  width: min(40%, 104px);
   height: 68px;
-  width: 100%;
-  overflow: hidden;
-  background: var(--accent-tint);
+  object-fit: contain;
+  object-position: left;
 }
-.rh-notch-banner.is-reachable {
-  background: var(--success-soft);
-}
-.rh-notch-banner.is-unreachable {
-  background: var(--error-soft);
-}
-.rh-notch-banner.is-fingerprint_mismatch {
-  background: var(--warning-soft);
-}
-
-.rh-notch-banner-art {
-  position: absolute;
-  inset: -44% -8% -44% -8%;
-  width: 116%;
-  height: 188%;
+.rh-host-cover img.is-custom {
+  border-radius: var(--radius-control);
   object-fit: cover;
-  object-position: 62% 46%;
-  pointer-events: none;
-  transition: transform 360ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-.rh-notch-card:hover .rh-notch-banner-art {
-  transform: scale(1.05);
-}
-
-.rh-notch-banner-art.is-dark-art {
-  display: block;
-  opacity: 0.92;
-  filter: saturate(1.18) contrast(1.06);
-}
-.rh-notch-banner-art.is-light-art {
-  display: none;
-}
-.rh-notch-banner-art.is-custom-art {
-  display: block;
-  inset: 0;
-  width: 100%;
-  height: 100%;
   object-position: center;
-  opacity: 0.94;
 }
-:root[data-theme='light'] .rh-notch-banner-art.is-dark-art {
-  display: none;
+.rh-host-health {
+  display: grid;
+  justify-items: end;
+  gap: var(--space-2);
 }
-:root[data-theme='light'] .rh-notch-banner-art.is-light-art {
-  display: block;
-  opacity: 0.94;
-  mix-blend-mode: multiply;
-  filter: saturate(1.2) contrast(1.06);
+.rh-host-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font: var(--font-description);
+  font-variant-numeric: tabular-nums;
 }
-:root[data-theme='light'] .rh-notch-banner.is-custom {
-  background: var(--surface-raised);
+.rh-notch-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+}
+.rh-notch-body :is(.remote-host-sub, .remote-host-error-line, .remote-tag-chip) {
+  overflow-wrap: anywhere;
+  max-width: 100%;
 }
 
 /* ---- 主机编辑器内封面选择器与自定义上传 ---- */
@@ -176,14 +157,9 @@
   object-position: center;
   display: block;
 }
-.rh-cover-thumb-img.is-light-art {
-  display: none;
-}
-:root[data-theme='light'] .rh-cover-thumb-img.is-dark-art {
-  display: none;
-}
-:root[data-theme='light'] .rh-cover-thumb-img.is-light-art {
-  display: block;
+.rh-cover-thumb-img:not(.is-custom-art) {
+  object-fit: contain;
+  padding: var(--space-1);
 }
 
 .rh-cover-upload-icon {
@@ -204,7 +180,7 @@
   width: 18px;
   height: 18px;
   border-radius: var(--radius-round);
-  background: var(--accent);
+  background: var(--button-bg);
   color: var(--on-button);
   display: inline-flex;
   align-items: center;
@@ -241,110 +217,6 @@
   white-space: nowrap;
 }
 
-.rh-notch-banner-aura {
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(ellipse 68% 90% at 78% 20%, var(--accent-tint), transparent 72%);
-  pointer-events: none;
-}
-.rh-notch-banner.is-reachable .rh-notch-banner-aura {
-  background: radial-gradient(ellipse 68% 90% at 78% 20%, var(--success-soft), transparent 72%);
-}
-.rh-notch-banner.is-unreachable .rh-notch-banner-aura {
-  background: radial-gradient(ellipse 68% 90% at 78% 20%, var(--error-soft), transparent 72%);
-}
-
-.rh-notch-banner-pills {
-  position: relative;
-  z-index: 2;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--space-1);
-  padding: var(--space-2) var(--space-3);
-}
-
-/* 平滑 S 型曲线切角抬起肩部（紧凑精致桌面比例） */
-.rh-notch-shoulder {
-  position: relative;
-  z-index: 2;
-  display: flex;
-  align-items: stretch;
-  height: 22px;
-  margin-top: -22px;
-  pointer-events: none;
-}
-
-.rh-notch-tab-cap {
-  width: 72px;
-  background: var(--surface-raised);
-  border-top-right-radius: 0;
-}
-
-.rh-notch-ramp {
-  width: 44px;
-  height: 22px;
-  display: block;
-  color: var(--surface-raised);
-  margin-left: -1px;
-}
-
-.rh-notch-body {
-  position: relative;
-  z-index: 2;
-  margin-top: -1px;
-  padding: var(--space-2) var(--space-4) var(--space-4);
-  background: var(--surface-raised);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  flex: 1;
-}
-
-.rh-notch-index-row {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  min-height: 24px;
-}
-
-.rh-notch-index-left {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: -14px;
-}
-
-.rh-notch-num {
-  font-family: var(--mono);
-  font-size: var(--text-display);
-  font-weight: var(--weight-semibold);
-  letter-spacing: -0.04em;
-  line-height: 1;
-  color: var(--text);
-}
-
-.rh-notch-arrow {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  border-radius: var(--radius-button);
-  background: var(--surface-subtle);
-  color: var(--muted);
-  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), color var(--transition-fast), background-color var(--transition-fast);
-}
-.rh-notch-arrow svg {
-  width: var(--icon-xs);
-  height: var(--icon-xs);
-}
-.rh-notch-card:hover .rh-notch-arrow {
-  color: var(--text);
-  background: var(--control-hover-bg);
-  transform: translate(2px, -2px);
-}
-
 .rh-notch-identity {
   display: flex;
   flex-direction: column;
@@ -353,7 +225,7 @@
 }
 
 .rh-notch-title {
-  font-size: var(--text-subtitle);
+  font-size: var(--text-item);
   font-weight: var(--weight-semibold);
   letter-spacing: -0.01em;
   color: var(--text);
@@ -392,7 +264,6 @@
   gap: var(--space-3);
   padding: var(--space-3) var(--space-4);
   border-top: 1px solid var(--divider);
-  background: var(--surface-raised);
 }
 .rh-blade-foot-hint {
   min-width: 0;
@@ -404,4 +275,21 @@
 }
 .rh-blade-foot .rh-row-actions {
   flex-shrink: 0;
+}
+
+/* In a single wide column the identity fits between the cover and status. */
+@container host-card (min-width: 390px) {
+  .rh-notch-hit {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: start;
+  }
+  .rh-host-cover { display: contents; }
+  .rh-host-cover img { width: clamp(66px, 18cqi, 96px); height: auto; aspect-ratio: 3 / 2; }
+  .rh-host-health { grid-column: 3; }
+  .rh-notch-body { grid-area: 1 / 2; }
+}
+@container remote-hosts (max-width: 530px) {
+  .rh-seg-pill { padding-inline: var(--space-2); }
+  .rh-toolbar-bar { gap: var(--space-2); }
 }

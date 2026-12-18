@@ -26,7 +26,6 @@
   color: var(--muted);
 }
 
-.ref-chip > svg { stroke-width: 1.75; }
 .ref-chip > .subagent-avatar { border-radius: var(--radius-tag); }
 .ref-chip-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 

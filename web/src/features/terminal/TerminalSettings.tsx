@@ -155,10 +155,10 @@ function SettingRow({
       title={label}
       description={description}
       control={children}
-      className={`terminal-setting-row${wideControl ? ' is-wide-control' : ''}`}
+      className="terminal-setting-row"
       copyClassName="terminal-setting-label"
       descriptionClassName="terminal-setting-description"
-      controlClassName="terminal-setting-control"
+      controlClassName={wideControl ? 'terminal-setting-control preference-field-control' : 'terminal-setting-control'}
     />
   );
 }
@@ -607,45 +607,37 @@ export function TerminalSettings({
   const smoothScrollDuration = preferences.terminalSmoothScrollDuration ?? 0;
 
   return (
-    <div className="settings-preference-page terminal-settings-page">
-      <SettingsPageHeader
-        title="终端"
-        iconName="terminal"
-        iconPosition="end"
-        meta="主题、字体、Shell 与交互行为。"
+    <div className="settings-preference-page preference-controls-aligned terminal-settings-page">
+      <SettingsPageHeader title="终端"
+        actions={(
+          <div className="terminal-theme-import-actions">
+            <button
+              type="button"
+              className="settings-outline terminal-import-btn"
+              disabled={importingTheme}
+              onClick={() => void importThemesFromWarp()}
+            >
+              <Layers aria-hidden="true" />
+              从 Warp 导入
+            </button>
+            <button
+              type="button"
+              className="settings-outline terminal-import-btn"
+              disabled={importingTheme}
+              onClick={() => void importThemeFromFile()}
+            >
+              <FileUp aria-hidden="true" />
+              从 YAML 导入
+            </button>
+          </div>
+        )}
       />
 
       <div className="settings-preference-groups terminal-settings">
         {/* 1. 终端主题与实时预览 */}
-        <PreferenceGroup
-          title="终端主题"
-          description="分别配置深浅配色，支持导入主题文件。"
-          actions={(
-            <div className="terminal-theme-import-actions">
-              <button
-                type="button"
-                className="settings-outline terminal-import-btn"
-                disabled={importingTheme}
-                onClick={() => void importThemesFromWarp()}
-              >
-                <Layers aria-hidden="true" />
-                从 Warp 导入
-              </button>
-              <button
-                type="button"
-                className="settings-outline terminal-import-btn"
-                disabled={importingTheme}
-                onClick={() => void importThemeFromFile()}
-              >
-                <FileUp aria-hidden="true" />
-                从 YAML 导入
-              </button>
-            </div>
-          )}
-        >
+        <PreferenceGroup title="终端主题">
           <SettingRow
             label={previewTone === 'dark' ? '深色主题' : '浅色主题'}
-            description="切换深浅页签，分别为两种外观选择配色。"
             wideControl
           >
             <div className="terminal-theme-picker-group">
@@ -680,7 +672,6 @@ export function TerminalSettings({
 
           <SettingRow
             label="主题切换策略"
-            description="随应用明暗切换，或锁定单一外观。"
           >
             <SegmentedOptions
               label="终端主题切换策略"
@@ -835,7 +826,6 @@ export function TerminalSettings({
 
           <SettingRow
             label="光标形状"
-            description="终端输入光标的显示样式。"
           >
             <SegmentedOptions
               label="终端光标形状"
@@ -938,7 +928,6 @@ export function TerminalSettings({
           </SettingRow>
           <SettingRow
             label="光标闪烁"
-            description="关闭后光标保持静止。"
           >
             <SwitchControl
               checked={preferences.terminalCursorBlink}
@@ -951,7 +940,6 @@ export function TerminalSettings({
         {/* 2. 渲染 */}
         <PreferenceGroup
           title="渲染"
-          description="图形加速与文字可读性。"
         >
           <SettingRow
             label="GPU 加速"
@@ -996,13 +984,11 @@ export function TerminalSettings({
         {/* 3. 终端交互 */}
         <PreferenceGroup
           title="终端交互"
-          description="滚动、焦点、剪贴板与响铃。"
         >
           <div className="terminal-scroll-card">
             <div className="terminal-scroll-head">
               <div>
                 <h3>滚动速度</h3>
-                <p>调整滚轮倍率与平滑过渡。</p>
               </div>
               <button
                 type="button"
@@ -1023,7 +1009,6 @@ export function TerminalSettings({
                   <strong>普通</strong>
                   <span>{scrollSensitivity.toFixed(2).replace(/\.00$/, '')}x</span>
                 </div>
-                <p>常规滚轮倍率</p>
                 <input
                   type="range"
                   min={0.5}
@@ -1085,7 +1070,6 @@ export function TerminalSettings({
 
           <SettingRow
             label="输入时滚动到底部"
-            description="键入时自动跳回最新输出。"
           >
             <SwitchControl
               checked={preferences.terminalScrollOnUserInput !== false}
@@ -1095,7 +1079,7 @@ export function TerminalSettings({
           </SettingRow>
           <SettingRow
             label="右键行为"
-            description="右键点击终端时的动作，按住 Ctrl/Shift 仍可打开菜单。"
+            description="按住 Ctrl 或 Shift 仍可打开菜单。"
             wideControl
           >
             <SegmentedOptions
@@ -1107,7 +1091,6 @@ export function TerminalSettings({
           </SettingRow>
           <SettingRow
             label="焦点跟随鼠标"
-            description="悬停终端区域自动聚焦，无需点击。"
           >
             <SwitchControl
               checked={Boolean(preferences.terminalFocusFollowsMouse)}
@@ -1117,7 +1100,6 @@ export function TerminalSettings({
           </SettingRow>
           <SettingRow
             label="选中即复制"
-            description="划选文本后自动写入剪贴板。"
           >
             <SwitchControl
               checked={preferences.terminalCopyOnSelect}
@@ -1147,7 +1129,6 @@ export function TerminalSettings({
           </SettingRow>
           <SettingRow
             label="终端响铃（Bell）"
-            description="命令行触发响铃（BEL）时的提示方式。"
           >
             <SegmentedOptions
               label="终端响铃方式"
@@ -1161,7 +1142,6 @@ export function TerminalSettings({
         {/* 4. 管理会话 */}
         <PreferenceGroup
           title="管理会话"
-          description="查看或终止底层 PTY 会话。"
         >
           <div className="terminal-sessions-box">
             <div className="terminal-sessions-bar">
@@ -1227,7 +1207,6 @@ export function TerminalSettings({
         {/* 5. Shell 与启动 */}
         <PreferenceGroup
           title="Shell 与启动"
-          description="默认 Shell、启动参数与环境变量。"
         >
           <div className="terminal-settings-grid">
             <label className="terminal-settings-field">
@@ -1364,7 +1343,6 @@ export function TerminalSettings({
         {/* 6. 高级 */}
         <PreferenceGroup
           title="高级"
-          description="回滚缓冲、并发上限与按键行为。"
         >
           <SettingRow
             label="回滚行数"

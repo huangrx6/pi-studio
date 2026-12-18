@@ -140,7 +140,7 @@ export function InlineDictationBar({
                 onClick={() => stopAndCommit()}
                 title={`完成录音并转写（${shortcutLabel} 或 Enter）`}
               >
-                <Check size={14} strokeWidth={2.4} aria-hidden="true" />
+                <Check size={14} aria-hidden="true" />
                 <span>完成</span>
               </button>
             </>

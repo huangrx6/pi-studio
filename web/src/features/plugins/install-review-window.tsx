@@ -1,3 +1,4 @@
+import { TitleHints } from '../../shared/ui/TitleHints';
 import '../../styles/app.css';
 import { createRoot } from 'react-dom/client';
 import { PluginInstallReview } from './PluginDetails';
@@ -44,5 +45,5 @@ function PluginReviewWindowApp({ payload }: { payload: PluginReviewPayload }) {
 
 void api.read().then(payload => {
   applyModalAppearance(payload);
-  createRoot(document.getElementById('root')!).render(<PluginReviewWindowApp payload={payload} />);
+  createRoot(document.getElementById('root')!).render(<><PluginReviewWindowApp payload={payload} /><TitleHints /></>);
 }).catch(() => respond(false));

@@ -42,6 +42,7 @@ type PreviewMode = 'preview' | 'source';
 
 export type FilePreviewProps = {
   toolbarHost?: HTMLElement | null;
+  toolbarStart?: ReactNode;
   file: FilePreviewResult | null;
   loading?: boolean;
   emptyTitle?: string;
@@ -247,7 +248,7 @@ export function FilePreview(props: FilePreviewProps) {
 }
 
 function FilePreviewContent({
-  toolbarHost,
+  toolbarHost, toolbarStart,
   file: latestFile,
   markdownPreview,
   loading = false,
@@ -372,6 +373,7 @@ function FilePreviewContent({
   }
   menuItems.push(...fileActions);
   const toolbar = <>
+      {toolbarStart}
       {onBack && <button type="button" className="icon-button file-preview-back" aria-label="返回上一位置" title="返回上一位置" onClick={onBack}><ArrowLeft aria-hidden="true" /></button>}
       <div className="file-preview-identity">
         {file ? <FileKindIcon path={file.path} mime={file.mimeType} /> : <FileFormatIcon format={format} />}

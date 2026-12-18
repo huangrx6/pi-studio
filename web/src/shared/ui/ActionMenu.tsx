@@ -47,6 +47,7 @@ export function ActionMenu({ x, y, items, align = 'start', anchor, placement, bo
         const fullHeight = Math.min(maxHeight, menu.scrollHeight + menu.offsetHeight - menu.clientHeight);
         const fits = fullHeight <= (preferAbove ? above : below);
         const showAbove = fits ? preferAbove : above >= below;
+        menu.dataset.above = String(showAbove);
         menu.style.maxHeight = Math.min(maxHeight, showAbove ? above : below) + 'px';
         left = align === 'end' ? rect.right - menu.offsetWidth : rect.left;
         top = showAbove ? rect.top - gap - menu.offsetHeight : rect.bottom + gap;

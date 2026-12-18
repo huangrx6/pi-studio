@@ -34,10 +34,13 @@ try {
     // Arm before the click so a one-frame flash cannot escape the check.
     const recording = await page.evaluateHandle(target => {
       const selectors = [
-        '.settings-navigation-search', '.settings-nav-row.is-active',
+        '.studio-sidebar', '.settings-nav-row.is-active',
         '.theme-choice[aria-pressed="true"]', '.theme-choice[aria-pressed="false"]',
         '.general-palette-option.is-selected', '.appearance-font-control .pi-select-trigger',
       ];
+      for (const selector of selectors) {
+        if (!document.querySelector(selector)) throw new Error('Missing theme sample ' + selector);
+      }
       const samples = [];
       function sample(now) {
         if (document.documentElement.dataset.theme === target) {
@@ -89,12 +92,22 @@ try {
   assert.equal(await page.locator('.theme-choice[aria-pressed=true]').innerText(), '浅色');
 
   // Reverse mid-fade. The existing animation should turn around at its current position.
-  await select('深色');
-  const fade = await page.waitForFunction(() => document.getAnimations().find(animation =>
-    animation.animationName === 'weave-theme-fade' && animation.currentTime >= 80));
-  await page.getByRole('button', { name: '浅色', exact: true }).evaluate(button => button.click());
-  await page.waitForFunction(animation => animation.playbackRate < 0, fade);
-  await fade.dispose();
+  // Click from the same frame so a slow round trip to Playwright cannot miss the reversal.
+  const reversed = await page.evaluate(async () => {
+    const [light, dark] = document.querySelectorAll('.theme-choice');
+    dark.click();
+    const deadline = performance.now() + 2000;
+    let fade;
+    while (performance.now() < deadline) {
+      await new Promise(requestAnimationFrame);
+      if (!fade) {
+        fade = document.getAnimations().find(a => a.animationName === 'weave-theme-fade' && a.currentTime >= 80);
+        if (fade) light.click();
+      } else if (fade.playbackRate < 0) return true;
+    }
+    return false;
+  });
+  assert.ok(reversed, 'theme change should reverse the same in-flight fade');
   await idle('light');
   const choice = page.getByRole('button', { name: '深色', exact: true });
   await page.mouse.move(0, 0);

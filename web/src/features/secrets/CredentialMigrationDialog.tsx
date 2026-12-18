@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { ArrowRight, CheckCircle2, ChevronDown, LockKeyhole } from 'lucide-react';
+import { SettingsEmptyState } from '../../shared/settings/SettingsEmptyState';
+import { ArrowRight, ChevronDown, LockKeyhole } from 'lucide-react';
 import { errorText } from '../../shared/lib/error-text';
 import { SettingsDialog } from '../../shared/settings/SettingsDialog';
 import { useSettingsToast } from '../../shared/settings/SettingsToast';
@@ -102,10 +103,11 @@ export function CredentialMigrationDialog({ onClose, onMigrated }: {
           }}>{selected.size ? '清空选择' : '选择推荐项'}</button>
         </div>
         <div className="migration-rows">{recommended.map(row)}</div>
-      </section> : <div className="migration-empty" role="status">
-        <CheckCircle2 aria-hidden="true" />
-        <span>{custom.length ? '没有自动识别到密钥，可展开下方其他 MCP 字段按需勾选。' : '没有需要迁移的密钥。'}</span>
-      </div>}
+      </section> : custom.length ? (
+        <SettingsEmptyState variant="inline" scene="search" role="status" title="没有自动识别到密钥，可在下方选择其他 MCP 字段。" />
+      ) : (
+        <SettingsEmptyState variant="panel" scene="search" role="status" title="没有需要迁移的密钥" />
+      )}
       {custom.length > 0 && (() => {
         const customSelectedCount = custom.filter(item => selected.has(item.index)).length;
         return <details className="migration-custom" open={recommended.length === 0}>

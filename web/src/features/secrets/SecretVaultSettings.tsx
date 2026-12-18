@@ -1,6 +1,7 @@
 import { LoadingState } from '../../shared/ui/LoadingState';
 import { useEffect, useRef, useState } from 'react';
-import { Check, Copy, Cpu, Import, KeyRound, LockKeyhole, MessageSquare, Pencil, Plug, Plus, Trash2 } from 'lucide-react';
+import { SettingsEmptyState } from '../../shared/settings/SettingsEmptyState';
+import { Check, Copy, Hexagon, Import, LockKeyhole, MessageSquare, Pencil, Plug, Plus, Trash2 } from 'lucide-react';
 import { useActionConfirmation } from '../../shared/ui/ConfirmDialog';
 import { errorText } from '../../shared/lib/error-text';
 import { PreferenceGroup } from '../../shared/settings/PreferenceGroup';
@@ -133,40 +134,42 @@ export function SecretVaultSettings() {
   return <div className="settings-preference-page secret-vault-page">
     <SettingsPageHeader
       title="密钥管理"
-      iconName="secrets"
-      iconPosition="end"
-      meta="密钥在本机加密保存，所有工作区共用。更新一次，关联配置即可使用新值。"
+      hint="本机加密保存 · 所有工作区共用"
+      actions={<>
+        {!loading && !loadError && (items.length > 4 || query) && <input className="secret-vault-search" type="search"
+          aria-label="搜索密钥或关联配置" placeholder="搜索密钥名称、模型来源或 MCP 字段" value={query}
+          onChange={event => setQuery(event.target.value)} />}
+        <button type="button" className="settings-outline migration-open" disabled={busy || loading || Boolean(loadError)}
+          onClick={() => setMigrationOpen(true)}><Import aria-hidden="true" />迁移已有密钥</button>
+        <button type="button" className="primary-button" disabled={busy || loading || Boolean(loadError)}
+          onClick={() => openEditor()}><Plus aria-hidden="true" />新增密钥</button>
+      </>}
     />
     <div className="settings-preference-groups">
-      <PreferenceGroup
+      {!loading && !loadError && !items.length ? (
+        <SettingsEmptyState className="settings-preference-card" variant="panel" role="status" heading="h2"
+          scene="secrets" title="还没有保存密钥"
+          description="新增或迁移密钥后，可在模型配置和 MCP 服务中按名称引用。"
+        />
+      ) : <PreferenceGroup
         title="已保存的密钥"
-        actions={<>
-          {items.length > 0 && <span className="secret-vault-count">{items.length} 项</span>}
-          <button type="button" className="settings-outline migration-open" disabled={busy || loading || Boolean(loadError)}
-            onClick={() => setMigrationOpen(true)}><Import aria-hidden="true" />迁移已有密钥</button>
-          <button type="button" className="primary-button" disabled={busy || loading || Boolean(loadError)}
-            onClick={() => openEditor()}><Plus aria-hidden="true" />新增密钥</button>
-        </>}
+        actions={items.length > 0 && <span className="secret-vault-count">{items.length} 项</span>}
       >
         {loading ? <LoadingState variant="section">正在读取密钥…</LoadingState>
           : loadError ? <div className="secret-vault-load-error"><p role="alert">{loadError}</p>
             <button type="button" className="settings-outline" onClick={() => void load()}>重试</button></div>
-          : items.length ? <>
-            {(items.length > 4 || query) && <input className="secret-vault-search" type="search"
-              aria-label="搜索密钥或关联配置" placeholder="搜索密钥名称、模型来源或 MCP 字段" value={query}
-              onChange={event => setQuery(event.target.value)} />}
-            {!visible.length && <p className="secret-vault-hint" role="status">没有匹配的密钥</p>}
-            <div className="secret-vault-list">
+          : !visible.length ? <SettingsEmptyState variant="panel" role="status" scene="search"
+              title="没有匹配的密钥"
+              actions={<button type="button" className="settings-outline" onClick={() => setQuery('')}>清除搜索</button>}
+            />
+          : <div className="secret-vault-list">
               {visible.map(item => {
                 const linked = Boolean(item.uses?.length);
                 const copied = copiedName === item.name;
-                const removeHint = linked ? '请先在下方列出的配置中移除引用' : '删除密钥';
+                const removeHint = linked ? '请先从关联配置中移除引用' : '删除密钥';
                 return <div key={item.name} className="secret-vault-row">
                   <div className="secret-vault-ref">
-                    <div className="secret-vault-title-row">
-                      <strong>{item.name}</strong>
-                      <small>更新于 {new Date(item.updatedAt).toLocaleDateString('zh-CN')}</small>
-                    </div>
+                    <strong title={'更新于 ' + new Date(item.updatedAt).toLocaleDateString('zh-CN')}>{item.name}</strong>
                     <div className="secret-vault-uses">
                       {linked ? item.uses?.map(use => <span key={JSON.stringify(use)}>{usageLabel(use)}</span>)
                         : <small>未关联模型或 MCP</small>}
@@ -185,28 +188,23 @@ export function SecretVaultSettings() {
                   </div>
                 </div>;
               })}
-            </div>
-          </> : <div className="secret-vault-empty">
-            <KeyRound aria-hidden="true" />
-            <strong>还没有保存密钥</strong>
-            <span>可以迁移模型和 MCP 中已有的凭据，或新增 API Key 和访问令牌。</span>
-          </div>}
-      </PreferenceGroup>
+            </div>}
+      </PreferenceGroup>}
       <PreferenceGroup title="如何使用密钥">
         <div className="secret-vault-guide">
-          <Cpu aria-hidden="true" /><div><strong>模型配置</strong><p>在来源的 API Key 旁选择密钥。</p></div>
+          <Hexagon aria-hidden="true" /><strong title="在模型来源的 API Key 旁选择密钥">模型配置</strong>
           <code>{'{{secret:API_KEY}}'}</code>
         </div>
         <div className="secret-vault-guide">
-          <Plug aria-hidden="true" /><div><strong>MCP 服务</strong><p>在环境变量或 HTTP 请求头中插入引用。</p></div>
+          <Plug aria-hidden="true" /><strong title="在环境变量或 HTTP 请求头中插入引用">MCP 服务</strong>
           <code>{'Authorization=Bearer {{secret:API_KEY}}'}</code>
         </div>
         <div className="secret-vault-guide">
-          <MessageSquare aria-hidden="true" /><div><strong>对话工具</strong><p>输入 <code>{'{{'}</code> 选择密钥。工具使用前需确认。</p></div>
+          <MessageSquare aria-hidden="true" /><strong title="输入 {{ 选择密钥">对话工具</strong>
           <code>{'使用 {{secret:API_KEY}} 调用接口'}</code>
         </div>
         <div className="secret-vault-note"><LockKeyhole aria-hidden="true" />
-          <span>复制引用只会复制名称占位符。服务、工具或获授权的扩展能读取密钥原文，请核对接收方。</span>
+          <span>复制的是占位符。工具使用前需确认。服务、工具和获授权的扩展可读取原文，请核对接收方。</span>
         </div>
       </PreferenceGroup>
     </div>
@@ -218,7 +216,7 @@ export function SecretVaultSettings() {
       <SettingsDialog
         confirmSave={replacing && { title: '替换已有密钥？', description: '引用此密钥的服务将改用新值，原值无法恢复。', confirmLabel: '替换密钥' }}
         title={replacing ? `更新密钥 ${name.trim().toUpperCase()}` : '新增密钥'}
-        description="密钥值在本机加密保存，保存后无法查看原文。"
+        description="密钥在本机加密保存，所有工作区共用。保存后无法查看原文。"
         action={replacing ? '更新密钥' : '保存密钥'}
         busyAction="正在加密保存…"
         busy={busy}

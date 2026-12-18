@@ -21,9 +21,12 @@ function compile(relative, imports = {}) {
 }
 const { ExtensionDetailDialog } = compile('../../web/src/features/extensions/ExtensionDetailDialog.tsx', {
   '../../shared/files/PathLabel': compile('../../web/src/shared/files/PathLabel.tsx'),
+  './ExtensionIdentityIcon': compile('../../web/src/features/extensions/ExtensionIdentityIcon.tsx', {
+    '../../shared/ui/PackageIcon': compile('../../web/src/shared/ui/PackageIcon.tsx'),
+    '../../shared/ui/studio-icons': compile('../../web/src/shared/ui/studio-icons.ts'),
+  }),
   './extension-presentation': compile('../../web/src/features/extensions/extension-presentation.ts'),
   '../../shared/lib/plugin-ownership.ts': compile('../../web/src/shared/lib/plugin-ownership.ts'),
-  '../../shared/ui/PackageIcon': compile('../../web/src/shared/ui/PackageIcon.tsx'),
   '../../shared/settings/SettingsToast': { SettingsToast: ({ message, children }) => React.createElement('aside', null, message, children) },
   '../../shared/ui/DetailDialog': { DetailDialog: ({ children, onClose }) => React.createElement('section', null, typeof children === 'function' ? children(onClose) : children) },
 });
@@ -63,8 +66,8 @@ test('empty permissions never imply safe declarative-only execution and trust es
 
 test('trusted extensions keep source and technical data in closed disclosures', () => {
   const html = render({ item: { ...item, trusted: true, available: true, blockedReason: '' } });
-  assert.match(html, /<details class="pi-accordion is-compact extension-detail-source"><summary[^>]*>[\s\S]*?来源与权限[\s\S]*?<\/summary>/);
-  assert.match(html, /<details class="pi-accordion is-compact extension-detail-technical"><summary[^>]*>[\s\S]*?技术与运行信息[\s\S]*?<\/summary>/);
+  assert.match(html, /<details data-long-content="true" class="pi-accordion is-compact extension-detail-source"><summary[^>]*>[\s\S]*?来源与权限[\s\S]*?<\/summary>/);
+  assert.match(html, /<details data-long-content="true" class="pi-accordion is-compact extension-detail-technical"><summary[^>]*>[\s\S]*?技术与运行信息[\s\S]*?<\/summary>/);
   const technical = html.match(/<details[^>]*extension-detail-technical[^>]*>[\s\S]*?<\/details>/)?.[0];
   for (const content of ['qa.extension', 'qa-runtime', 'content-hash-123', 'version-hash-456', 'dependency.example', '版本记录', '回滚版本']) {
     assert.ok(technical.includes(content), content);
@@ -159,4 +162,26 @@ test('detail labels distinguish composer summaries and status bar details', () =
   assert.equal((html.match(/>会话摘要</g) || []).length, 2);
   assert.match(html, />状态栏详情</);
   assert.doesNotMatch(html, />工具面板视图</);
+});
+
+test('the detail inspector pairs readable titles with identifiers and retains full copyable values', () => {
+  const source = '/workspace/' + 'nested-folder/'.repeat(9) + 'pi-studio.extension.json';
+  const contentHash = '0123456789abcdef'.repeat(4);
+  const html = render({ item: {
+    ...item, contentHash,
+    installation: { ...item.installation, source, sourceKind: 'local-directory' },
+    manifest: { ...item.manifest, contributes: {
+      commands: [{ id: 'keepawake', title: '打开防休眠控制' }],
+      dataSources: [{ id: 'summary', title: '防休眠状态摘要' }, { id: 'state', title: '全局防休眠控制' }],
+    } },
+  } });
+  assert.match(html, /打开防休眠控制<\/span><code>\/keepawake<\/code>/);
+  assert.match(html, /防休眠状态摘要<\/span><code>summary<\/code>/);
+  assert.match(html, /全局防休眠控制<\/span><code>state<\/code>/);
+  assert.equal((html.match(/<dt>数据源<\/dt>/g) || []).length, 1);
+  assert.ok(html.includes(source) && html.includes(contentHash));
+  assert.match(html, /本地目录/);
+  for (const field of ['安装来源', '扩展 ID', '运行时', '内容哈希', '版本哈希']) {
+    assert.ok(html.includes(`aria-label="复制${field}"`));
+  }
 });

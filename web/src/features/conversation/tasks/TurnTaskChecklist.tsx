@@ -38,7 +38,7 @@ function TurnTaskChecklistComponent({ details, live }: TurnTaskChecklistProps) {
     >
       {expanded && summary.total > 0 && (
         <div className="turn-todo-rail" aria-hidden="true">
-          <span className="turn-todo-rail-fill" style={{ width: `${summary.percent}%` }} />
+          <span className="turn-todo-rail-fill" style={{ transform: `scaleX(${summary.percent / 100})` }} />
         </div>
       )}
 

@@ -6,6 +6,7 @@ import vm from 'node:vm';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import ts from 'typescript';
+import * as presentation from '../../web/src/features/usage/usage-presentation.ts';
 
 const require = createRequire(import.meta.url);
 
@@ -14,35 +15,33 @@ function compile(path) {
   const compiled = ts.transpileModule(source, {
     compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText;
-  const context = { exports: {}, require: (id) => (id.endsWith('.css') ? {} : require(id)) };
+  const context = { exports: {}, require: (id) => (id === './usage-presentation' ? presentation : require(id)) };
   vm.runInNewContext(compiled, context);
   return context.exports;
 }
 
-const day = (index, totalTokens) => ({ day: `2026-01-${String(index + 1).padStart(2, '0')}`, totalTokens, requests: 1 });
+const { UsageSparkline } = compile('UsageSparkline.tsx');
+const generatedAt = new Date(2026, 0, 10, 12).getTime();
+const day = (offset, totalTokens) => ({ day: presentation.dayFromToday(offset, generatedAt), totalTokens, requests: 1 });
+const render = daily => renderToStaticMarkup(React.createElement(UsageSparkline, { daily, generatedAt }));
 
-test('sparkline draws one point per day and labels the peak for assistive tech', () => {
-  const { UsageSparkline } = compile('UsageSparkline.tsx');
-  const html = renderToStaticMarkup(React.createElement(UsageSparkline, {
-    daily: [day(0, 0), day(1, 1200), day(2, 4800)],
-  }));
+test('sparkline keeps calendar gaps and labels the peak within 30 local days', () => {
+  const html = render([day(-30, 9999), day(-29, 1200), day(-4, 4800), day(-2, 2400)]);
   assert.match(html, /class="usage-sparkline"/);
   assert.match(html, /viewBox="0 0 100 40"/);
   assert.match(html, /role="img"/);
-  assert.match(html, /aria-label="近 3 天每日 Token 趋势，峰值 4,800"/);
-  const points = html.match(/points="([^"]+)"/)[1].split(' ');
-  assert.equal(points.length, 3);
-  // 峰值落在顶部附近，零值落在基线上。
-  assert.equal(points[2].split(',')[1], '4.00');
-  assert.equal(points[0].split(',')[1], '38.00');
+  assert.match(html, /aria-label="近 30 天每日 Token 趋势，峰值 4,800"/);
+  const points = html.match(/<polyline points="([^"]+)"/)[1].split(' ');
+  assert.equal(points.length, 30);
+  assert.equal(points[0], '0.00,29.50');
+  assert.equal(points[25].split(',')[1], '4.00');
+  assert.equal(points[26].split(',')[1], '38.00');
+  assert.equal(points[29], '100.00,38.00');
 });
 
-test('sparkline keeps the last 30 days and stays silent without a trend', () => {
-  const { UsageSparkline } = compile('UsageSparkline.tsx');
-  const daily = Array.from({ length: 45 }, (_, index) => day(index % 28, 100 + index));
-  const html = renderToStaticMarkup(React.createElement(UsageSparkline, { daily }));
-  assert.match(html, /近 30 天每日 Token 趋势/);
-  assert.equal(html.match(/points="([^"]+)"/)[1].split(' ').length, 30);
-  assert.equal(renderToStaticMarkup(React.createElement(UsageSparkline, { daily: [day(0, 5)] })), '');
-  assert.equal(renderToStaticMarkup(React.createElement(UsageSparkline, { daily: [] })), '');
+test('sparse or flat usage leaves the full width for token composition', () => {
+  assert.equal(render([]), '');
+  assert.equal(render([day(-1, 5)]), '');
+  assert.equal(render([day(-32, 12), day(-2, 13000), day(-1, 69000), day(0, 0)]), '');
+  assert.equal(render(Array.from({ length: 30 }, (_, i) => day(-i, 500))), '');
 });

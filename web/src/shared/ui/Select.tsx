@@ -18,7 +18,7 @@ import { PopoverSurface, popoverPortalTarget, scrollMovedAnchor } from './Popove
 import { useSurfaceActive } from '../lib/surface-visibility';
 import { isComposingKey, menuFocusIndex } from '../lib/keyboard-navigation';
 
-/** 一个选项；description 作为次要说明展示在标签下方，也参与视觉分组。 */
+/** 一个选项；description 作为同行的次要说明，截断时提供完整提示。 */
 export type SelectOption = {
   value: string;
   label: string;
@@ -50,16 +50,13 @@ type SelectProps = {
   className?: string;
   /** 追加到弹出菜单的 class（用于宽度/样式微调）。 */
   menuClassName?: string;
-  /** 在紧凑面板中将菜单对齐到触发按钮的宽度。 */
-  matchTriggerWidth?: boolean;
-  /** 菜单最小宽度（仅在 matchTriggerWidth 为 false 时生效）。 */
-  minMenuWidth?: number;
   /** 触发器前置图标；与文字同属一个点击区域。 */
   leadingIcon?: ReactNode;
 };
 
 const MENU_EDGE_INSET = 12;
 const MENU_GAP = 5;
+const MENU_MAX_HEIGHT = 320;
 
 /**
  * 下拉选择器。
@@ -75,7 +72,7 @@ const MENU_GAP = 5;
  *
  * 按菜单实际高度选择展开方向，并在弹出方向的可用空间内滚动。
  */
-export function Select({ value, options, onChange, label, title, placeholder = '请选择', disabled = false, autoFocus = false, className = '', menuClassName = '', matchTriggerWidth = false, minMenuWidth, leadingIcon }: SelectProps) {
+export function Select({ value, options, onChange, label, title, placeholder = '请选择', disabled = false, autoFocus = false, className = '', menuClassName = '', leadingIcon }: SelectProps) {
   const [open, setOpen] = useState(false);
   const active = useSurfaceActive();
   useEffect(() => { if (!active) setOpen(false); }, [active]);
@@ -109,29 +106,19 @@ export function Select({ value, options, onChange, label, title, placeholder = '
       const rightBound = Math.min(window.innerWidth, formRect?.right ?? window.innerWidth) - 8;
       const roomBelow = Math.max(0, bottom - MENU_EDGE_INSET - rect.bottom - MENU_GAP);
       const roomAbove = Math.max(0, rect.top - MENU_GAP - top - MENU_EDGE_INSET);
-      const hasDescriptions = options.some(option => option.description);
-      const availWidth = Math.max(0, rightBound - leftBound);
-      const floorWidth = matchTriggerWidth
-        ? rect.width
-        : Math.max(rect.width, minMenuWidth ?? (hasDescriptions ? 288 : 160));
-      if (matchTriggerWidth) {
-        menu.style.width = `${Math.min(availWidth, floorWidth)}px`;
-      } else {
-        const ceilWidth = Math.min(availWidth, Math.max(floorWidth, hasDescriptions ? 400 : 360));
-        menu.style.width = 'max-content';
-        menu.style.minWidth = `${Math.min(availWidth, floorWidth)}px`;
-        menu.style.maxWidth = `${ceilWidth}px`;
-        const naturalWidth = Math.ceil(menu.getBoundingClientRect().width);
-        menu.style.removeProperty('min-width');
-        menu.style.removeProperty('max-width');
-        menu.style.width = `${Math.min(availWidth, Math.max(floorWidth, naturalWidth))}px`;
-      }
-      menu.style.removeProperty('max-height');
-      const box = menu.getBoundingClientRect();
-      const showAbove = box.height > roomBelow && roomAbove > roomBelow;
+      // 让浏览器按所有选项的内容排版。窄按钮留出勾选空间，宽表单不拉长短菜单。
+      const available = Math.max(0, rightBound - leftBound);
+      menu.style.setProperty('--select-available', `${available}px`);
+      menu.style.setProperty('--select-anchor', `${rect.width}px`);
+      // 使用布局尺寸，避免入场动画的缩放影响翻转和对齐。
+      const height = Math.min(menu.scrollHeight + menu.offsetHeight - menu.clientHeight, MENU_MAX_HEIGHT);
+      const showAbove = height > roomBelow && roomAbove > roomBelow;
       const room = showAbove ? roomAbove : roomBelow;
-      if (box.height > room) menu.style.maxHeight = `${room}px`;
-      menu.style.left = `${Math.max(leftBound, Math.min(rect.left, rightBound - box.width))}px`;
+      menu.style.maxHeight = `${Math.min(MENU_MAX_HEIGHT, room)}px`;
+      const width = menu.offsetWidth;
+      const preferredLeft = rect.left + width > rightBound ? rect.right - width : rect.left;
+      menu.style.left = `${Math.max(leftBound, Math.min(preferredLeft, rightBound - width))}px`;
+      menu.dataset.above = String(showAbove);
       menu.style.top = showAbove ? 'auto' : `${rect.bottom + MENU_GAP}px`;
       menu.style.bottom = showAbove ? `${window.innerHeight - rect.top + MENU_GAP}px` : 'auto';
     };
@@ -150,7 +137,7 @@ export function Select({ value, options, onChange, label, title, placeholder = '
       window.removeEventListener('resize', update);
       window.removeEventListener('scroll', onScroll, true);
     };
-  }, [open, options, matchTriggerWidth, minMenuWidth]);
+  }, [open, options]);
 
   usePopoverDismiss(open, setOpen, triggerRef, menuRef);
 
@@ -227,6 +214,7 @@ export function Select({ value, options, onChange, label, title, placeholder = '
         autoFocus={autoFocus}
         aria-label={label}
         title={title}
+        data-overflow-hint=""
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
@@ -238,7 +226,7 @@ export function Select({ value, options, onChange, label, title, placeholder = '
         }}
       >
         {selectedIcon && <span className="pi-select-leading" aria-hidden="true">{selectedIcon}</span>}
-        <span className={selected ? 'pi-select-value' : 'pi-select-placeholder'} style={selected?.labelStyle}>{selected?.label ?? placeholder}</span>
+        <span data-hint-text="" className={selected ? 'pi-select-value' : 'pi-select-placeholder'} style={selected?.labelStyle}>{selected?.label ?? placeholder}</span>
         <ChevronDown className="pi-select-chevron" />
       </button>
       {open && active && createPortal(
@@ -266,13 +254,14 @@ export function Select({ value, options, onChange, label, title, placeholder = '
               data-selected={option.value === value}
               className={`pi-select-option ${option.value === value ? 'is-selected' : ''}`}
               title={option.title}
+              data-overflow-hint=""
               disabled={option.disabled}
               onClick={() => choose(option)}
             >
               {option.icon && <span className="pi-select-leading" aria-hidden="true">{option.icon}</span>}
-              <span className="pi-select-option-text">
+              <span className="pi-select-option-text" data-hint-text="">
                 <span className="pi-select-option-label" style={option.labelStyle}>{option.label}</span>
-                {option.description && <small>{option.description}</small>}
+                {option.description && <small> · {option.description}</small>}
               </span>
               {option.value === value && <Check />}
             </button>

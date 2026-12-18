@@ -1,27 +1,24 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  maximumPanelWidth,
-  panelUsesOverlay,
-  normalizePanelWidth,
-} from '../../web/src/shared/ui/panel-width.ts';
+import { panelDimensions, normalizePanelWidth } from '../../web/src/shared/ui/panel-width.ts';
 
-test('panel preference accepts saved sizes and recovers invalid storage', () => {
+test('saved widths stay in pixels, invalid or reset preferences follow the workspace', () => {
   assert.equal(normalizePanelWidth(700), 700);
   assert.equal(normalizePanelWidth(430.4), 430);
+  assert.equal(normalizePanelWidth(320), 340);
   for (const value of [null, undefined, '700', -10, 0, NaN, Infinity, {}, []]) {
-    assert.equal(normalizePanelWidth(value), 390);
+    assert.equal(normalizePanelWidth(value), null);
   }
+  assert.equal(panelDimensions(1000, null).panelWidth, 460);
+  assert.equal(panelDimensions(1200, null).panelWidth, 552);
+  assert.equal(panelDimensions(1200, 420).panelWidth, 420);
 });
 
-test('docked panel leaves a usable conversation and overlay respects window edges', () => {
-  assert.equal(maximumPanelWidth(1440, 280), 680);
-  assert.equal(maximumPanelWidth(1440, 0), 960);
-  assert.equal(maximumPanelWidth(1120, 252), 388);
-  assert.equal(maximumPanelWidth(980, 252), 320);
-  assert.equal(maximumPanelWidth(1100, 252), 368);
-  assert.equal(maximumPanelWidth(890, 252), 842);
-  assert.equal(panelUsesOverlay(980, 252), false);
-  assert.equal(panelUsesOverlay(980, 340), true);
-  assert.equal(panelUsesOverlay(890, 0), false);
+test('narrow workspaces switch to one page without overwriting the preferred width', () => {
+  assert.deepEqual(panelDimensions(780, 600), { compact: false, panelWidth: 390, panelMaxWidth: 390 });
+  assert.equal(panelDimensions(1000, 600).panelWidth, 560);
+  for (const width of [779, 420, 320, 0]) {
+    assert.deepEqual(panelDimensions(width, 600), { compact: true, panelWidth: width, panelMaxWidth: width });
+  }
+  assert.equal(panelDimensions(1200, 600).panelWidth, 600);
 });

@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useId, type ReactNode } from 'react';
 import { SettingsPageHeader } from '../../shared/settings/SettingsPageHeader';
 import { SettingsTabs } from '../../shared/settings/SettingsTabs';
 import type { AgentRolesSection, SettingsTab } from '../../shell/layout/app-shell-config';
@@ -26,24 +26,25 @@ export function AgentRolesSettings({
   onOpenSettings?: (page?: SettingsTab) => void;
 }) {
   const tabsId = useId();
-  const tabsSlot = (
-    <SettingsTabs
-      id={tabsId}
-      label="角色与模板视图"
-      tabs={ROLE_SECTIONS}
-      value={section}
-      onChange={onSectionChange}
-    />
+  const renderToolbar = (actions?: ReactNode, count?: number) => (
+    <div className="agents-roles-toolbar">
+      <div className="agents-roles-toolbar-left">
+        <SettingsTabs
+          id={tabsId}
+          label="角色与模板视图"
+          tabs={ROLE_SECTIONS}
+          value={section}
+          onChange={onSectionChange}
+        />
+        {count !== undefined && <span className="tm-count-pill">{count}</span>}
+      </div>
+      {actions && <div className="agents-roles-toolbar-actions">{actions}</div>}
+    </div>
   );
 
   return (
     <div className="settings-preference-page agents-settings agent-roles-settings">
-      <SettingsPageHeader
-        title="角色管理"
-        iconPosition="end"
-        iconName="subagents"
-        meta="管理智能体角色与可复用模板，在对话框输入 # 即可随时调用。"
-      />
+      <SettingsPageHeader title="角色管理" hint="在对话中输入 # 调用角色" />
       <div
         key={section}
         id={`${tabsId}-panel`}
@@ -54,14 +55,14 @@ export function AgentRolesSettings({
         {section === 'templates' ? (
           <TeamTemplatesView
             embedded
-            tabsSlot={tabsSlot}
+            renderToolbar={renderToolbar}
             workspaces={workspaces}
             onOpenMembers={() => onSectionChange('bots')}
           />
         ) : (
           <TeamMembersView
             embedded
-            tabsSlot={tabsSlot}
+            renderToolbar={renderToolbar}
             workspaces={workspaces}
             onOpenTemplates={() => onSectionChange('templates')}
             onOpenSettings={onOpenSettings}

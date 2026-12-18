@@ -112,12 +112,12 @@ export function TeamTemplatesView({
   workspaces,
   onOpenMembers,
   embedded = false,
-  tabsSlot,
+  renderToolbar,
 }: {
   workspaces: PiWorkspace[];
   onOpenMembers?: () => void;
   embedded?: boolean;
-  tabsSlot?: ReactNode;
+  renderToolbar?: (actions?: ReactNode, count?: number) => ReactNode;
 }) {
   const toast = useToast();
   const { data: overview, loading: loadingOverview, error: overviewError, reload: reloadOverview } = useTeamPresets();
@@ -288,7 +288,7 @@ export function TeamTemplatesView({
     );
     return embedded ? (
       <div className="agents-roles-pane">
-        {tabsSlot && <div className="agents-roles-toolbar"><div className="agents-roles-toolbar-left">{tabsSlot}</div></div>}
+        {renderToolbar?.()}
         {errNode}
       </div>
     ) : (
@@ -299,7 +299,7 @@ export function TeamTemplatesView({
   if ((loadingTemplates && !customTemplates.length) || (loadingOverview && !overview)) {
     return (
       <div className={embedded ? 'agents-roles-pane' : undefined}>
-        {embedded && tabsSlot && <div className="agents-roles-toolbar"><div className="agents-roles-toolbar-left">{tabsSlot}</div></div>}
+        {embedded && renderToolbar?.()}
         <PageLoading onRetry={() => { void loadTemplates(false); void reloadOverview(); }}>正在读取模板库…</PageLoading>
       </div>
     );
@@ -606,14 +606,7 @@ export function TeamTemplatesView({
   if (embedded) {
     return (
       <div className="agents-roles-pane">
-        <div className="agents-roles-toolbar">
-          <div className="agents-roles-toolbar-left">
-            {tabsSlot}
-            <span className="tm-count-pill">{allTemplates.length}</span>
-            {statusPill}
-          </div>
-          <div className="agents-roles-toolbar-actions">{actions}</div>
-        </div>
+        {renderToolbar?.(actions)}
         {content}
       </div>
     );

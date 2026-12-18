@@ -1,16 +1,18 @@
+import { TabIndicator } from '../../shared/ui/TabIndicator';
+import { PathLabel } from '../../shared/files/PathLabel';
 import { useRemoteList } from './useRemoteList';
 import { PageLoading } from '../../shared/ui/PageLoading';
 import { useCallback, useState } from 'react';
 import {
   AlertTriangle,
   FileText,
+  MessageSquare,
   Plus,
   RefreshCw,
   Send,
   ShieldAlert,
   ShieldCheck,
   Square,
-  Terminal as TerminalIcon,
   Trash2,
 } from 'lucide-react';
 import { SettingsEmptyState } from '../../shared/settings/SettingsEmptyState';
@@ -35,6 +37,15 @@ const TERMINAL_STATES = new Set<RemotePlacementState>([
   'abandoned',
   'fenced',
 ]);
+
+const jobFilters = [
+  ['all', '全部'], ['active', '进行中'], ['pending', '待确认'], ['ended', '已结束'],
+] as const;
+
+function jobGroup(state: RemotePlacementState) {
+  if (TERMINAL_STATES.has(state)) return 'ended';
+  return state === 'start_unknown' || state === 'stop_unknown' ? 'pending' : 'active';
+}
 
 type LogPanelState = {
   loading: boolean;
@@ -78,6 +89,7 @@ export function RemotePlacementsView({
   onHostUpdated,
   onAddHost,
   onImportSsh,
+  refreshKey,
   onRequestCreate,
 }: {
   hosts: RemoteHost[];
@@ -86,11 +98,14 @@ export function RemotePlacementsView({
   onHostUpdated?: (host: RemoteHost) => void;
   onAddHost?: () => void;
   onImportSsh?: () => void;
+  refreshKey?: number;
   onRequestCreate?: () => void;
 }) {
-  const { items: placements, setItems: setPlacements, error: loadError, reload: loadPlacements } = useRemoteList(window.piApi.remotePlacementsList, fixedHostId);
+  const { items: placements, setItems: setPlacements, error: loadError, reload: loadPlacements } = useRemoteList(window.piApi.remotePlacementsList, fixedHostId, refreshKey);
   const [busyKeys, setBusyKeys] = useState<Set<string>>(() => new Set());
   const [launchOpen, setLaunchOpen] = useState(false);
+  const [filter, setFilter] = useState<typeof jobFilters[number][0]>('all');
+  const [composeKey, setComposeKey] = useState<string | null>(null);
   const [inboxDrafts, setInboxDrafts] = useState<Record<string, string>>({});
   const [logsByKey, setLogsByKey] = useState<Record<string, LogPanelState>>({});
   const [challengeState, setChallengeState] = useState<{
@@ -278,15 +293,16 @@ export function RemotePlacementsView({
   if (placements === null) {
     if (loadError) return <div role="alert" className="remote-load-error">
       <span>{loadError}</span>
-      <button type="button" className="rh-cta-glass rh-cta-sm" onClick={() => void loadPlacements()}>重试</button>
+      <button type="button" className="secondary-button" onClick={() => void loadPlacements()}>重试</button>
     </div>;
     return compact ? <LoadingState variant="section">正在读取后台任务…</LoadingState>
       : <PageLoading onRetry={() => void loadPlacements()}>正在读取后台任务…</PageLoading>;
   }
 
-  const activeCount = placements.filter((p) => !TERMINAL_STATES.has(p.state)).length;
-  const unknownCount = placements.filter((p) => p.state === 'start_unknown' || p.state === 'stop_unknown').length;
-  const terminalCount = placements.length - activeCount;
+  const counts = { all: placements.length, active: 0, pending: 0, ended: 0 };
+  for (const item of placements) counts[jobGroup(item.state)]++;
+  const visibleJobs = compact || filter === 'all' ? placements
+    : placements.filter(item => jobGroup(item.state) === filter);
 
   const dialogs = (
     <>
@@ -298,6 +314,7 @@ export function RemotePlacementsView({
           onResult={(res, input) => {
             setLaunchOpen(false);
             if (res.ok) {
+              setFilter('all');
               upsertPlacement(res.placement);
               toast(res.note || '后台任务已启动', 'success');
             } else if (res.challenge) {
@@ -306,6 +323,7 @@ export function RemotePlacementsView({
                 retry: () => {
                   void window.piApi.remotePlacementLaunch(input).then((retryRes) => {
                     if (retryRes.ok) {
+                      setFilter('all');
                       upsertPlacement(retryRes.placement);
                       toast('后台任务已启动', 'success');
                     } else if (retryRes.challenge) {
@@ -340,7 +358,7 @@ export function RemotePlacementsView({
     return (
       <>
         <RemoteStageFrame
-          sectionLabel="后台任务 · 免常驻执行"
+          sectionLabel="后台任务"
           footLeft={
             <span className="rh-foot-note">
               <ShieldCheck aria-hidden="true" />
@@ -352,7 +370,7 @@ export function RemotePlacementsView({
               {hosts.length > 0 ? `当前可用 ${hosts.length} 台远程主机` : '支持 Shell 脚本与远程 AI CLI 任务'}
             </span>
           }
-          scene="jobs" title="合上屏幕，远端依然照常运转"
+          scene="jobs" title="让任务在远端持续运行"
           create={hosts.length ? { label: '新建后台任务', run: handleCreate } : undefined}
           onAddHost={onAddHost} onImportSsh={onImportSsh}
         />
@@ -363,10 +381,12 @@ export function RemotePlacementsView({
 
   const listNode = (
     <div className={compact ? 'remote-placement-list' : 'rh-placement-stack'}>
-      {placements.map((item) => {
+      {visibleJobs.map((item) => {
         const busy = busyKeys.has(item.requestKey);
-        const terminal = TERMINAL_STATES.has(item.state);
-        const isUnknown = item.state === 'start_unknown' || item.state === 'stop_unknown';
+        const group = jobGroup(item.state);
+        const terminal = group === 'ended';
+        const isUnknown = group === 'pending';
+        const composing = composeKey === item.requestKey;
         const canStop = item.state === 'accepted' || item.state === 'running';
         const logState = logsByKey[item.requestKey];
         const statusClass = placementDotClass(item.state);
@@ -377,44 +397,43 @@ export function RemotePlacementsView({
           >
             <div className="remote-placement-head">
               <div className="rh-placement-identity">
-                {!compact && (
-                  <div className={`rh-avatar ${statusClass}`}>
-                    <TerminalIcon aria-hidden="true" />
-                    <span className={`rh-avatar-dot ${statusClass}`} aria-hidden="true" />
-                  </div>
-                )}
                 <div className="rh-row-body">
-                  <div className="remote-host-head">
-                    {compact && (
+                  <div className="rh-job-title">
+                    <strong title={item.taskTitle || item.requestKey}>{item.taskTitle || item.requestKey}</strong>
+                    <span>
                       <span className={`remote-status-dot ${statusClass}`} aria-hidden="true" />
-                    )}
-                    <strong>{item.taskTitle || item.requestKey}</strong>
-                    <span className="remote-host-badge is-muted">{item.driver}</span>
-                    {!fixedHostId && item.hostName && (
-                      <span className="remote-host-badge is-muted">{item.hostName}</span>
-                    )}
-                    <span className={`rh-status-pill ${statusClass}`}>
                       {placementStateLabel(item.state)}
                     </span>
                   </div>
-
-                  <div className="remote-host-sub">
-                    {item.workdir && <code>{item.workdir}</code>}
-                    {item.agentPid && <span>· PID {item.agentPid}</span>}
-                    {item.exitCodeHint !== null && <span>· 退出码 {item.exitCodeHint}</span>}
+                  <div className="rh-job-meta">
+                    {!fixedHostId && item.hostName && <span title={item.hostName}>{item.hostName}</span>}
+                    {item.workdir && <PathLabel path={item.workdir} />}
+                    <span>{item.driver === 'custom' ? '自定义命令' : item.driver}</span>
+                    {item.agentPid != null && <span>PID {item.agentPid}</span>}
+                    {item.exitCodeHint != null && <span>退出码 {item.exitCodeHint}</span>}
                   </div>
+                  {item.commandSummary && (
+                    <code className="remote-placement-cmd"><span aria-hidden="true">$</span> {item.commandSummary}</code>
+                  )}
                 </div>
               </div>
 
               <div className={compact ? 'remote-host-actions' : 'rh-row-right'}>
+                {!compact && !terminal && (
+                  <button type="button" className="rh-pill-btn" aria-expanded={composing}
+                    onClick={() => setComposeKey(composing ? null : item.requestKey)}>
+                    <MessageSquare aria-hidden="true" />补充指令
+                  </button>
+                )}
                 {!compact && (
                   <button
                     type="button"
-                    className={`rh-pill-btn${logState ? ' is-live' : ''}`}
+                    className="rh-pill-btn"
+                    aria-expanded={Boolean(logState)}
                     onClick={() => handleReadLogs(item.requestKey, true)}
                   >
                     <FileText aria-hidden="true" />
-                    <span>{logState ? '收起日志' : '日志'}</span>
+                    <span>日志</span>
                   </button>
                 )}
                 <div className={compact ? 'remote-host-actions' : 'rh-row-actions'}>
@@ -438,7 +457,7 @@ export function RemotePlacementsView({
                       disabled={busy}
                       onClick={() => handleReconcile(item.requestKey)}
                     >
-                      <RefreshCw className={busy ? 'is-spinning' : undefined} aria-hidden="true" />
+                      <RefreshCw className={busy ? 'spin' : undefined} aria-hidden="true" />
                     </button>
                   )}
                   {canStop && (
@@ -469,10 +488,6 @@ export function RemotePlacementsView({
               </div>
             </div>
 
-            {item.commandSummary && (
-              <code className="remote-placement-cmd">$ {item.commandSummary}</code>
-            )}
-
             {logState && (
               <div className="remote-placement-logs">
                 <div className="remote-placement-log-head">
@@ -489,7 +504,7 @@ export function RemotePlacementsView({
                     disabled={logState.loading}
                     onClick={() => handleReadLogs(item.requestKey, false)}
                   >
-                    <RefreshCw className={logState.loading ? 'is-spinning' : undefined} aria-hidden="true" />
+                    <RefreshCw className={logState.loading ? 'spin' : undefined} aria-hidden="true" />
                     <span>刷新</span>
                   </button>
                 </div>
@@ -576,15 +591,18 @@ export function RemotePlacementsView({
               </div>
             )}
 
-            {!terminal && (
+            {!terminal && (compact || composing) && (
               <div className="remote-inbox-row">
                 <input
                   type="text"
-                  placeholder="给运行中的任务发一条补充说明（离线时自动暂存）…"
+                  aria-label="补充指令"
+                  autoFocus={!compact}
+                  disabled={busy}
+                  placeholder="输入补充指令，离线时自动暂存"
                   value={inboxDrafts[item.requestKey] || ''}
                   onChange={(event) => setInboxDrafts((prev) => ({ ...prev, [item.requestKey]: event.target.value }))}
                   onKeyDown={(event) => {
-                    if (event.key === 'Enter') handleSendInbox(item.requestKey);
+                    if (event.key === 'Enter' && !event.nativeEvent.isComposing) handleSendInbox(item.requestKey);
                   }}
                 />
                 <button
@@ -610,11 +628,11 @@ export function RemotePlacementsView({
         <RemoteWorkspaceShell
           title="后台任务"
           count={placements.length}
-          subtitle="在远程服务器上启动命令行或 AI 工具任务，实时追踪日志并发送后续指令"
+          subtitle="断开连接后，任务仍会在远程主机上运行。"
           actions={
             <button
               type="button"
-              className="rh-cta-primary rh-cta-sm"
+              className="primary-button"
               disabled={hosts.length === 0}
               onClick={handleCreate}
             >
@@ -622,28 +640,16 @@ export function RemotePlacementsView({
               <span>新建任务</span>
             </button>
           }
-          footer={
-            <>
-              <span>共 {placements.length} 项任务 · {activeCount} 项进行中</span>
-              <span>断开连接后任务仍在服务器继续运行</span>
-            </>
-          }
         >
-          <div className="rh-ops-metrics">
-            <div className="rh-ops-metric is-live">
-              <span>进行中</span>
-              <strong>{activeCount}</strong>
-            </div>
-            <div className={`rh-ops-metric${unknownCount > 0 ? ' is-warn' : ''}`}>
-              <span>待确认</span>
-              <strong>{unknownCount}</strong>
-            </div>
-            <div className="rh-ops-metric">
-              <span>已结束</span>
-              <strong>{terminalCount}</strong>
-            </div>
+          <div className="rh-job-filters" role="group" aria-label="按任务状态筛选">
+            {jobFilters.map(([id, label]) => (
+              <button key={id} type="button" aria-pressed={filter === id} onClick={() => setFilter(id)}>
+                {label} <span>{counts[id]}</span>
+              </button>
+            ))}
+            <TabIndicator />
           </div>
-          {listNode}
+          {visibleJobs.length ? listNode : <p role="status" className="rh-job-empty">没有符合该状态的任务</p>}
         </RemoteWorkspaceShell>
         {dialogs}
       </>
@@ -667,16 +673,7 @@ export function RemotePlacementsView({
       {placements.length === 0 ? (
         <SettingsEmptyState
           variant="inline" scene="jobs"
-          title="合上屏幕，远端依然照常运转"
-          actions={hosts.length > 0 ? (
-            <button
-              type="button"
-              className="settings-save"
-              onClick={handleCreate}
-            >
-              <Plus aria-hidden="true" />新建任务
-            </button>
-          ) : undefined}
+          title="暂无后台任务"
         />
       ) : listNode}
 

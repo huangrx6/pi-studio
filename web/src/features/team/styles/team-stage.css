@@ -11,7 +11,7 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  padding: var(--space-7) var(--cap-gutter, clamp(20px, 2.2vw, 32px)) var(--space-6);
+  padding: var(--space-7) var(--page-padding) var(--space-6);
   box-sizing: border-box;
   overflow-y: auto;
   overflow-x: hidden;
@@ -166,17 +166,15 @@
   border: 1px solid var(--border-strong);
 }
 
-.tm-workspace-actions > .secondary-button:not(:disabled),
 .tm-workspace-actions > .icon-button:not(:disabled) {
   background: var(--surface-raised);
 }
 
-.tm-workspace-actions > :is(.secondary-button, .icon-button):hover:not(:disabled),
+.tm-workspace-actions > .icon-button:hover:not(:disabled),
 .tm-workspace-actions .pi-select-trigger:hover:not(:disabled) {
   background: var(--surface-hover);
 }
 
-.tm-workspace-actions > .secondary-button:disabled,
 .tm-workspace-actions > .icon-button:disabled {
   border-color: var(--border);
   background: var(--surface-raised);
@@ -297,7 +295,8 @@
   height: 100%;
   border-radius: var(--radius-round);
   background: var(--accent);
-  transition: width var(--motion-enter);
+  transform-origin: left center;
+  transition: transform var(--transition-fast);
 }
 
 .tm-ops-sub {
@@ -1107,8 +1106,8 @@
 }
 
 .tm-char-cta:hover {
-  border-color: var(--accent);
-  background: var(--accent);
+  border-color: var(--button-border);
+  background: var(--button-bg);
   color: var(--on-button);
 }
 

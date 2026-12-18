@@ -1,3 +1,4 @@
+import { LoadingState } from '../../shared/ui/LoadingState';
 import { useEffect, useRef, useState } from 'react';
 import { CaseSensitive, ChevronDown, ChevronRight, FileSearch, ListFilter, Regex, Search, TextSearch, WholeWord, X } from 'lucide-react';
 import { DetailDialog } from '../../shared/ui/DetailDialog';
@@ -64,7 +65,7 @@ function SearchResults({ cwd, mode, query, options, open, excludePath }: {
     };
   }, [cwd, mode, query, options, excludePath]);
   if (error) return <p className="explorer-message" role="alert">{error}</p>;
-  if (!result) return <p className="explorer-message" role="status">正在搜索…</p>;
+  if (!result) return <p className="explorer-message"><LoadingState>正在搜索…</LoadingState></p>;
   const count = Array.isArray(result) ? result.length : result.count;
   if (!count) return <p className="explorer-message" role="status">没有匹配结果</p>;
   return <div className="explorer-results">

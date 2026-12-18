@@ -41,80 +41,23 @@
   background: var(--transparent);
 }
 
-/* 顶栏更新入口：可用时带一个警示点，下载中旋转，已就绪用强调色。 */
-.update-entry { position: relative; }
-.update-entry.is-available { color: var(--accent); }
-.update-entry.is-available::after {
-  content: '';
+.spatial-header-right .window-nav-btn.update-entry { position: relative; color: var(--accent); }
+.spatial-header-right .window-nav-btn.update-entry.is-downloaded { color: var(--success); }
+.update-entry .update-ring {
   position: absolute;
-  top: 6px;
-  right: 6px;
-  width: 6px;
-  height: 6px;
-  border-radius: var(--radius-round);
-  background: var(--accent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
-  animation: update-entry-dot 1.8s ease-out infinite;
-}
-
-.icon-button.update-entry .update-entry-ring {
-  position: absolute;
-  inset: 0;
-  margin: auto;
-  width: 22px;
-  height: 22px;
+  width: 20px;
+  height: 20px;
   transform: rotate(-90deg);
-  pointer-events: none;
-}
-
-.icon-button.update-entry .update-entry-ring.is-indeterminate {
-  animation: update-entry-spin 1.1s linear infinite;
-}
-
-.icon-button.update-entry .update-entry-glyph {
-  width: 11px;
-  height: 11px;
-}
-
-.update-entry-ring-track,
-.update-entry-ring-value {
-  fill: none;
+  stroke: currentColor;
   stroke-width: 2;
+  fill: none;
 }
-
-.update-entry-ring-track {
-  stroke: color-mix(in srgb, var(--border-strong) 80%, transparent);
-}
-
-.update-entry-ring-value {
-  stroke: var(--accent);
-  stroke-linecap: round;
-  transition: stroke-dashoffset 240ms ease;
-}
-
-.update-entry.is-downloading {
-  color: var(--accent-foreground);
-}
-
-.update-entry.is-downloaded {
-  background: color-mix(in srgb, var(--accent-soft) 70%, transparent);
-}
-
-@keyframes update-entry-spin {
-  from { transform: rotate(-90deg); }
-  to { transform: rotate(270deg); }
-}
-
-@keyframes update-entry-dot {
-  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 35%, transparent); }
-  70% { box-shadow: 0 0 0 7px transparent; }
-  100% { box-shadow: 0 0 0 0 transparent; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .update-entry.is-available::after { animation: none; }
-  .icon-button.update-entry .update-entry-ring.is-indeterminate { animation: none; }
-  .update-entry-ring-value { transition: none; }
+.update-ring circle:first-child { opacity: .18; }
+.update-ring circle:last-child { stroke-linecap: round; }
+.update-entry:has(.update-ring) .lucide { width: var(--icon-xs); height: var(--icon-xs); }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-reduced-motion=true]) .update-ring circle:last-child { transition: stroke-dasharray 200ms ease; }
+  :root:not([data-reduced-motion=true]) .update-ring.is-waiting { transform: none; animation: loading-spin var(--loading-spin-duration) linear infinite; }
 }
 
 .markdown-code {

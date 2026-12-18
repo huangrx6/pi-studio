@@ -19,6 +19,7 @@
   -webkit-app-region: drag;
 }
 .launch-wordmark {
+  --loading-mark-size: 44px;
   display: flex;
   align-items: center;
   gap: 14px;
@@ -27,17 +28,12 @@
   font-weight: var(--weight-semibold);
   letter-spacing: .1em;
 }
-.launch-wordmark .studio-weave { width: 44px; height: 44px; }
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-reduced-motion="true"]) .launch-wordmark {
     animation: launch-wordmark-reveal 320ms cubic-bezier(.2,.75,.25,1) both;
-  }
-  :root:not([data-reduced-motion="true"]) .launch-wordmark .studio-weave {
-    animation: launch-wait 1.6s 300ms ease-in-out infinite;
   }
 }
 @keyframes launch-wordmark-reveal {
   from { opacity: 0; transform: translateY(4px); }
   to { opacity: 1; transform: none; }
 }
-@keyframes launch-wait { 50% { opacity: .64; transform: translateY(-3px); } }

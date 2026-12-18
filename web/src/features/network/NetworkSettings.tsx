@@ -125,8 +125,7 @@ export function NetworkSettings() {
   const groupsReveal = useDeferredEnter(Boolean(draft));
 
   return <div className="settings-preference-page network-settings">
-    <SettingsPageHeader title="网络代理" iconPosition="end" iconName="network"
-      meta="配置模型请求与资源下载的连接方式。" />
+    <SettingsPageHeader title="网络代理" />
     {!draft && busy && <PageLoading onRetry={() => void load()}>正在读取代理设置…</PageLoading>}
     {!draft && !busy && <div className="settings-load-error">
       {loadError && <p role="alert">{loadError}</p>}
@@ -140,13 +139,12 @@ export function NetworkSettings() {
             <div className="network-modes">
               {modes.map(({ value, title, description, Icon }) => {
                 const selected = draft.mode === value;
-                return <label key={value} className={`network-mode ${selected ? 'is-selected' : ''}`}>
+                return <label key={value} title={description} className={`network-mode ${selected ? 'is-selected' : ''}`}>
                   <input type="radio" name="proxy-mode" value={value} checked={selected} onChange={() => change({ mode: value })} />
                   <span className="network-mode-head">
                     <span className="network-mode-icon" aria-hidden="true"><Icon /></span>
                     <strong>{title}</strong>
                   </span>
-                  <small>{description}</small>
                 </label>;
               })}
             </div>
@@ -234,7 +232,6 @@ export function NetworkSettings() {
           <div className="network-diagnostic-tile">
             <div className="network-diagnostic-copy">
               <h3>本机代理</h3>
-              <p>当前系统代理线路</p>
               {detected && !detectError && <code className="network-route">{detected.route === 'DIRECT' ? '直接连接' : detected.route}</code>}
               {detectError && <p className="network-field-error" role="alert">{detectError}</p>}
             </div>
@@ -246,7 +243,7 @@ export function NetworkSettings() {
           <div className="network-diagnostic-tile">
             <div className="network-diagnostic-copy">
               <h3>连接测试</h3>
-              <p>检查当前线路连通性（不发送会话内容）</p>
+              <p>测试不会发送会话内容。</p>
             </div>
             <button type="button" className="settings-outline" disabled={Boolean(busy)} onClick={() => void act('test')}>
               <Wifi aria-hidden="true" />

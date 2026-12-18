@@ -268,8 +268,11 @@ try {
   await usage().getByRole('button', { name: '重试用量', exact: true }).click(); await usage().locator('.usage-hero').waitFor();
   await hold('usageModels', 7); await chooseMixRange('7 天'); await pending('usageModels');
   await chooseMixRange('90 天'); await usage().locator('.usage-model-list').waitFor();
-  const freshMixMeta = await usage().locator('.usage-models-meta').innerText(); await command('release', 'usageModels');
-  assert.equal(await usage().locator('.usage-models-meta').innerText(), freshMixMeta, 'late seven-day result cannot overwrite ninety-day mix');
+  const mixHeading = usage().locator('#usage-models-title');
+  const freshRange = await mixHeading.getAttribute('title');
+  assert.match(freshRange, /^\d{4}-\d{2}-\d{2} 至 \d{4}-\d{2}-\d{2}$/);
+  await command('release', 'usageModels');
+  assert.equal(await mixHeading.getAttribute('title'), freshRange, 'late seven-day result cannot overwrite ninety-day mix');
   await chooseMixRange('自定义');
   const fromDate = usage().getByRole('button', { name: /^模型分布起始日期/ }); await fromDate.click();
   await page.getByRole('dialog', { name: '选择模型分布起始日期', exact: true }).getByRole('button', { name: '今天', exact: true }).click(); await settle();

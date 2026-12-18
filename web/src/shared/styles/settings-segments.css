@@ -10,8 +10,14 @@
 
 :where(.settings-segments) {
   display: inline-flex;
+  width: fit-content;
   flex-wrap: wrap;
   gap: 2px;
+}
+
+/* 短标签用相同的点击宽度，长标签保留自身宽度。窄容器按完整选项换行。 */
+:where(.settings-segments:not(.panel-view-switcher)) {
+  --segment-min-width: calc(2 * var(--icon-button));
 }
 
 .settings-segments-thumb {
@@ -40,8 +46,8 @@
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
-  min-width: 0;
-  min-height: 26px;
+  min-width: var(--segment-min-width, 0px);
+  min-height: var(--icon-button);
   padding: 0 var(--space-3);
   border-radius: var(--radius-inner);
   color: var(--muted);
@@ -74,10 +80,6 @@
 .settings-segments > label:has(> input:focus-visible) {
   outline: 1px solid var(--focus-color);
   outline-offset: 2px;
-}
-
-.settings-content :is(.settings-segments, .settings-tabs) > :where(button, label) {
-  min-height: var(--icon-button);
 }
 
 @media (prefers-reduced-motion: reduce) {

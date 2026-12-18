@@ -15,7 +15,7 @@ const makeServer = (name = 'A', extra = {}) => ({
 });
 
 function harness() {
-  let slots = [], cursor = 0, key, tree, cleanup, effect, effectSet = false, dirty = false;
+  let outer = [], slots = [], cursor = 0, key, tree, cleanup, effect, effectSet = false, dirty = false;
   const toasts = [];
   const calls = { method: [], refresh: [], runtime: [], committed: [], recovered: [] };
   const react = {
@@ -49,13 +49,24 @@ function harness() {
   const nodes = node => !node || typeof node !== 'object' ? [] : [node, ...[node.props?.children].flat(Infinity).flatMap(nodes)];
   const nodeText = node => typeof node === 'string' || typeof node === 'number' ? String(node) : Array.isArray(node) ? node.map(nodeText).join('') : node && typeof node === 'object' ? nodeText(node.props?.children) : '';
   function render(next) {
-    props = { ...props, ...next }; const scope = module.exports.McpDetailDialog(props);
+    props = { ...props, ...next };
+    const previous = slots;
+    slots = outer;
+    cursor = 0;
+    const dialog = module.exports.McpDetailDialog(props);
+    assert.equal(dialog.key, undefined);
+    const scope = dialog.props.children;
+    slots = previous;
     if (scope.key !== key) { cleanup?.(); slots = []; effectSet = false; key = scope.key; }
-    do { dirty = false; cursor = 0; tree = scope.type(scope.props); if (effect) { cleanup = effect(); effect = undefined; } } while (dirty);
+    do { dirty = false; cursor = 0; tree = { ...dialog, props: { ...dialog.props, children: scope.type(scope.props) } }; if (effect) { cleanup = effect(); effect = undefined; } } while (dirty);
   }
   render();
   return {
     calls, render, toasts,
+    beginClosing() {
+      assert.equal(tree.props.closeLabel, '关闭 MCP 详情');
+      tree.props.onClosing();
+    },
     button(label) { return nodes(tree).find(node => node.type === 'button' && (node.props['aria-label'] === label || nodeText(node) === label)); },
     text() { return nodeText(tree); },
     recovery() { return nodes(tree).find(node => node.type === 'SettingsToast')?.props; },
@@ -87,7 +98,7 @@ test('method toggles share a synchronous lock, including two clicks before React
 test('closing immediately or unmounting suppresses late refresh and error publication', async () => {
   const h = harness();
   h.button('启用 MCP 方法 saved-tool').props.onClick();
-  h.button('关闭 MCP 详情').props.onClick();
+  h.beginClosing();
   h.calls.method[0].resolve({ committed: true, projection: { status: 'ready', value: { mcp: [] } } });
   await flush();
   assert.equal(h.calls.refresh.length, 0);

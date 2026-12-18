@@ -1,3 +1,5 @@
+import { changePanelSelection } from '../../shared/lib/studio-transition';
+import { RequestEventList } from './RequestEventList';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronLeft,
@@ -11,8 +13,8 @@ import {
 import { DatePicker } from '../../shared/ui/DatePicker';
 import { LoadingState } from '../../shared/ui/LoadingState';
 import { Select } from '../../shared/ui/Select';
-import { SettingsPageHeader } from '../../shared/settings/SettingsPageHeader';
 import { useSettingsToast } from '../../shared/settings/SettingsToast';
+import { SettingsPageHeader } from '../../shared/settings/SettingsPageHeader';
 import { SettingsEmptyState } from '../../shared/settings/SettingsEmptyState';
 import { errorText } from '../../shared/lib/error-text';
 import { isComposingKey } from '../../shared/lib/keyboard-navigation';
@@ -23,24 +25,12 @@ import type {
   RequestEventSourceKind,
   RequestEventsPage,
   RequestEventsQuery,
-  UsageCurrency,
 } from '../../types/usage-types';
 import { ALL_MODELS, dayFromToday, modelKey } from './usage-presentation';
 import { RequestEventDetailDrawer } from './RequestEventDetailDrawer';
 import {
   buildPaginationItems,
-  formatCacheHitRate,
-  formatCompactTokens,
-  formatEventCost,
-  formatEventTime,
   formatExactTokens,
-  formatLatency,
-  formatModelHeading,
-  formatModelSubline,
-  formatOutcome,
-  formatSourceKind,
-  formatSpeed,
-  formatSummaryCost,
 } from './request-events-presentation';
 import './styles/request-events.css';
 
@@ -127,12 +117,6 @@ export function RequestEventsSettings({
   const [retriesOnly, setRetriesOnly] = useState(false);
   const [hasTraceOnly, setHasTraceOnly] = useState(false);
 
-  // Currency settings popover
-  const [currencyOpen, setCurrencyOpen] = useState(false);
-  const [displayCurrency, setDisplayCurrency] = useState<UsageCurrency>('USD');
-  const [usdToCnyRate, setUsdToCnyRate] = useState<number>(7.2);
-  const [rateDraft, setRateDraft] = useState<string>('7.2');
-
   // Export menu
   const [exportOpen, setExportOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -151,7 +135,6 @@ export function RequestEventsSettings({
 
   const searchRef = useRef<HTMLInputElement>(null);
   const moreRef = useRef<HTMLDivElement>(null);
-  const currencyRef = useRef<HTMLDivElement>(null);
   const exportRef = useRef<HTMLDivElement>(null);
   const listTopRef = useRef<HTMLDivElement>(null);
 
@@ -191,7 +174,7 @@ export function RequestEventsSettings({
 
   // Dismiss popovers on outside click
   useEffect(() => {
-    if (!moreOpen && !currencyOpen && !exportOpen) return;
+    if (!moreOpen && !exportOpen) return;
     const onPointer = (event: Event) => {
       const target = event.target as Node;
       // Select portals the listbox outside this panel. Its trigger still
@@ -200,13 +183,11 @@ export function RequestEventsSettings({
       const inside = (panel: HTMLElement | null) => panel?.contains(target)
         || (listId && panel?.querySelector(`[aria-controls="${CSS.escape(listId)}"]`));
       if (moreOpen && !inside(moreRef.current)) setMoreOpen(false);
-      if (currencyOpen && !inside(currencyRef.current)) setCurrencyOpen(false);
       if (exportOpen && !inside(exportRef.current)) setExportOpen(false);
     };
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         setMoreOpen(false);
-        setCurrencyOpen(false);
         setExportOpen(false);
       }
     };
@@ -216,7 +197,7 @@ export function RequestEventsSettings({
       document.removeEventListener('pointerdown', onPointer);
       document.removeEventListener('keydown', onKey);
     };
-  }, [moreOpen, currencyOpen, exportOpen]);
+  }, [moreOpen, exportOpen]);
 
   // Subscribe to lightweight live request notifications
   useEffect(() => {
@@ -304,9 +285,6 @@ export function RequestEventsSettings({
     }).then((result) => {
       if (disposed) return;
       setFilters(result);
-      setDisplayCurrency(result.displayCurrency);
-      setUsdToCnyRate(result.usdToCnyRate);
-      setRateDraft(String(result.usdToCnyRate));
     }).catch(() => {});
     return () => { disposed = true; };
   }, [active, selectedWorkspace, revision]);
@@ -331,8 +309,6 @@ export function RequestEventsSettings({
         }
         setPage(result);
         setItems(result.items);
-        setDisplayCurrency(result.displayCurrency);
-        setUsdToCnyRate(result.usdToCnyRate);
         setPendingNewCount(0);
       })
       .catch((cause) => {
@@ -382,34 +358,6 @@ export function RequestEventsSettings({
     setMoreOpen(false);
   }
 
-  async function changeCurrency(nextCurrency: UsageCurrency) {
-    setDisplayCurrency(nextCurrency);
-    try {
-      const saved = await window.piApi.saveUsageCurrencySettings({ displayCurrency: nextCurrency });
-      setDisplayCurrency(saved.displayCurrency);
-      setUsdToCnyRate(saved.usdToCnyRate);
-    } catch (cause) {
-      showToast(errorText(cause), 'error');
-    }
-  }
-
-  async function saveFxRate() {
-    const parsed = Number(rateDraft);
-    if (!Number.isFinite(parsed) || parsed <= 0 || parsed > 1_000) {
-      showToast('请输入有效的美元兑人民币汇率（例如 7.20）。', 'error');
-      return;
-    }
-    try {
-      const saved = await window.piApi.saveUsageCurrencySettings({ usdToCnyRate: parsed });
-      setUsdToCnyRate(saved.usdToCnyRate);
-      setRateDraft(String(saved.usdToCnyRate));
-      setCurrencyOpen(false);
-      showToast(`参考汇率已更新为 1 USD = ${saved.usdToCnyRate} CNY。`, 'success');
-    } catch (cause) {
-      showToast(errorText(cause), 'error');
-    }
-  }
-
   async function handleExport(format: 'csv' | 'json') {
     setExportOpen(false);
     if (exporting) return;
@@ -431,7 +379,7 @@ export function RequestEventsSettings({
     ...(filters?.models || []).map((item) => ({
       value: modelKey(item.providerId, item.modelId),
       label: item.displayName,
-      description: `${item.providerName}${item.enabled ? '' : ' · 已停用'}`,
+      title: `${item.displayName} · ${item.providerName}${item.enabled ? '' : ' · 已停用'}`,
     })),
   ], [filters?.models]);
 
@@ -442,7 +390,8 @@ export function RequestEventsSettings({
       ...list.map((item) => ({
         value: item.id,
         label: item.title,
-        description: [
+        title: [
+          item.title,
           item.workspaceName || '未归属项目',
           `${item.requests} 次请求`,
           !item.exists ? '已删除' : item.archived ? '已归档' : '',
@@ -454,7 +403,7 @@ export function RequestEventsSettings({
       options.splice(1, 0, {
         value: selectedConversation,
         label: '当前选定会话',
-        description: selectedConversation,
+        title: selectedConversation,
       });
     }
     return options;
@@ -472,33 +421,22 @@ export function RequestEventsSettings({
   const selectedEvent = selectedIndex >= 0 ? items[selectedIndex] : null;
   const lockedConversation = selectedConversation !== '__all__';
 
-  const summary = page?.summary;
-  const successRate = summary && summary.totalRequests > 0
-    ? ((summary.successCount / summary.totalRequests) * 100).toFixed(1)
-    : null;
-  const avgHit = summary ? formatCacheHitRate(summary.avgCacheHitRatio) : null;
+  const displayCurrency = page?.displayCurrency ?? filters?.displayCurrency ?? 'USD';
+  const usdToCnyRate = page?.usdToCnyRate ?? filters?.usdToCnyRate ?? 7.2;
   const isCompletelyEmpty = Boolean(page && page.totalCount === 0 && !hasAnyFilter);
 
   return (
     <div className="settings-preference-page request-events-page">
-      <SettingsPageHeader
-        iconPosition="end"
-        iconName="request-events"
-        title="调用记录"
-        meta="查看每次回复的耗时、速度与费用明细。"
-      />
-
       <div className="request-events-shell">
-        {/* Two-row compact toolbar tailored to 740px settings column */}
         <div className="request-events-toolbar">
-          <div className="request-events-toolbar-top">
+          <SettingsPageHeader className="request-events-toolbar-top" title="调用记录" actions={<>
             <label className="request-events-search">
               <Search aria-hidden="true" />
               <input
                 ref={searchRef}
                 type="search"
                 aria-label="搜索调用记录"
-                placeholder="搜索模型、会话或错误信息…"
+                placeholder="搜索模型、会话或错误"
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
                 onKeyDown={(e) => {
@@ -523,10 +461,15 @@ export function RequestEventsSettings({
             </label>
 
             <div className="request-events-actions">
+              {hasAnyFilter && (
+                <button type="button" className="secondary-button req-toolbar-pill" aria-label="清除筛选" title="清除筛选" onClick={resetAllFilters}>
+                  <X aria-hidden="true" />
+                </button>
+              )}
               <div className="req-popover-anchor" ref={moreRef}>
                 <button
                   type="button"
-                  className={`req-toolbar-pill${secondaryFilterCount > 0 ? ' is-active' : ''}`}
+                  className={`secondary-button req-toolbar-pill${secondaryFilterCount > 0 ? ' is-active' : ''}`}
                   aria-expanded={moreOpen}
                   aria-label="更多筛选条件"
                   title="更多筛选（时间、项目、来源、计费类型）"
@@ -603,56 +546,10 @@ export function RequestEventsSettings({
                 )}
               </div>
 
-              <div className="req-popover-anchor" ref={currencyRef}>
-                <button
-                  type="button"
-                  className="req-toolbar-pill"
-                  aria-expanded={currencyOpen}
-                  title={`当前显示币种：${displayCurrency}（参考汇率 1 USD = ${usdToCnyRate} CNY）`}
-                  onClick={() => setCurrencyOpen((v) => !v)}
-                >
-                  {displayCurrency === 'CNY' ? '¥ CNY' : '$ USD'}
-                </button>
-                {currencyOpen && (
-                  <div className="req-popover-panel is-currency" role="dialog" aria-label="显示币种与汇率">
-                    <div className="req-currency-switch" role="group" aria-label="选择显示币种">
-                      <button
-                        type="button"
-                        aria-pressed={displayCurrency === 'USD'}
-                        onClick={() => void changeCurrency('USD')}
-                      >
-                        USD ($)
-                      </button>
-                      <button
-                        type="button"
-                        aria-pressed={displayCurrency === 'CNY'}
-                        onClick={() => void changeCurrency('CNY')}
-                      >
-                        CNY (¥)
-                      </button>
-                    </div>
-                    <label className="req-fx-field">
-                      <span>参考汇率（1 USD = ? CNY）</span>
-                      <div className="req-fx-input-row">
-                        <input
-                          type="number"
-                          step="0.01"
-                          min="0.01"
-                          value={rateDraft}
-                          onChange={(e) => setRateDraft(e.target.value)}
-                        />
-                        <button type="button" className="settings-outline" onClick={() => void saveFxRate()}>应用</button>
-                      </div>
-                    </label>
-                    <p className="req-fx-hint">原生人民币计价请求切至 CNY 时直接展示原值，无汇率折算损耗。</p>
-                  </div>
-                )}
-              </div>
-
               <div className="req-popover-anchor" ref={exportRef}>
                 <button
                   type="button"
-                  className="req-toolbar-pill"
+                  className="secondary-button req-toolbar-pill"
                   aria-expanded={exportOpen}
                   disabled={exporting || !page || page.totalCount === 0}
                   title="导出当前筛选结果"
@@ -670,7 +567,7 @@ export function RequestEventsSettings({
 
               <button
                 type="button"
-                className="req-toolbar-pill"
+                className="secondary-button req-toolbar-pill"
                 disabled={loading}
                 aria-label="刷新调用记录"
                 title="刷新"
@@ -679,7 +576,7 @@ export function RequestEventsSettings({
                 <RefreshCw aria-hidden="true" className={loading ? 'spin' : undefined} />
               </button>
             </div>
-          </div>
+          </>} />
 
           <div className="request-events-filters">
             <Select
@@ -706,7 +603,7 @@ export function RequestEventsSettings({
           </div>
         </div>
 
-        {page && !page.collectionEnabled && (
+        {page && !page.collectionEnabled && !isCompletelyEmpty && (
           <div className="usage-collection-note" role="status">
             <span>请求采集已关闭。历史记录会保留；重新开启内置 Studio Metrics 后继续记录新请求。</span>
             {onOpenExtensions && (
@@ -729,149 +626,33 @@ export function RequestEventsSettings({
           </div>
         )}
 
-        {/* Main full-width table card (detail opens in a right slide-over drawer) */}
         <div className="request-events-workspace">
           <div className="request-events-table-card">
-            {summary && summary.totalRequests > 0 && (
-              <div className="request-events-kpi-strip" aria-live="polite">
-                <span>共 <strong>{formatExactTokens(summary.totalRequests)}</strong> 条</span>
-                <span className="req-kpi-sep">·</span>
-                <span>成功率 <strong>{successRate}%</strong></span>
-                {avgHit && avgHit.tone !== 'none' && (
-                  <>
-                    <span className="req-kpi-sep">·</span>
-                    <span>平均缓存命中 <strong className={`is-hit-${avgHit.tone}`}>{avgHit.label}</strong></span>
-                  </>
-                )}
-                {summary.medianDurationMs !== null && (
-                  <>
-                    <span className="req-kpi-sep">·</span>
-                    <span>中位耗时 <strong>{formatLatency(summary.medianDurationMs)}</strong></span>
-                  </>
-                )}
-                <span className="req-kpi-sep">·</span>
-                <span>费用 <strong>{formatSummaryCost(summary, displayCurrency, usdToCnyRate)}</strong></span>
-                {(summary.planCount > 0 || summary.unpricedCount > 0) && (
-                  <span className="req-kpi-footnote">
-                    （{[
-                      summary.planCount > 0 ? `含 ${summary.planCount} 次套餐内` : '',
-                      summary.unpricedCount > 0 ? `${summary.unpricedCount} 条未定价` : '',
-                    ].filter(Boolean).join(' · ')}）
-                  </span>
-                )}
-                {hasAnyFilter && (
-                  <button type="button" className="text-button req-kpi-clear" onClick={resetAllFilters}>清除筛选</button>
-                )}
-              </div>
-            )}
-
             {loading && !page ? (
               <div className="request-events-loading">
                 <LoadingState variant="section">正在读取调用记录…</LoadingState>
               </div>
-            ) : isCompletelyEmpty ? (
+            ) : !page ? null : isCompletelyEmpty ? (
               <SettingsEmptyState role="status" variant="panel"
-                scene={page?.collectionEnabled !== false ? 'request-events' : 'paused'}
-                title={page?.collectionEnabled !== false ? '尚无调用记录' : '调用采集已关闭'}
-                description={page?.collectionEnabled !== false
-                  ? '发送消息后，可查看每次模型调用的延迟、吞吐、缓存命中与费用。'
+                scene="request-events"
+                title={page.collectionEnabled !== false ? '尚无调用记录' : '调用采集已关闭'}
+                description={page.collectionEnabled !== false
+                  ? '发送消息后，调用记录会显示在这里。'
                   : '在扩展中重新开启 Studio Metrics 即可记录模型请求。'}
-                actions={page?.collectionEnabled === false && onOpenExtensions && (
+                actions={page.collectionEnabled === false && onOpenExtensions && (
                   <button type="button" className="settings-outline" onClick={onOpenExtensions}>前往扩展</button>
                 )}
               />
             ) : items.length === 0 ? (
-              <div className="request-events-empty-filter" role="status">
-                <strong>没有符合条件的调用记录</strong>
-                <button type="button" className="text-button" onClick={resetAllFilters}>清除全部筛选</button>
-              </div>
+              <SettingsEmptyState role="status" variant="panel" scene="search"
+                title="没有符合条件的调用记录"
+                actions={<button type="button" className="settings-outline" onClick={resetAllFilters}>清除全部筛选</button>}
+              />
             ) : (
               <>
-                <div ref={listTopRef} className={`request-events-list${loading ? ' is-paging' : ''}`} role="list" aria-label="调用记录列表">
-                  {items.map((event) => {
-                    const outcome = formatOutcome(event.outcome);
-                    const hit = formatCacheHitRate(event.cacheHitRatio);
-                    const cost = formatEventCost(event, displayCurrency, usdToCnyRate);
-                    const subline = formatModelSubline(event, lockedConversation);
-                    const selected = event.requestId === selectedRequestId;
-                    const speedText = formatSpeed(event.tps, event.outputTokens, event.usageIncomplete);
-                    const latencyText = formatLatency(event.durationMs);
-                    const fullTime = formatEventTime(event.startedAt);
-                    const [datePart, clockPart] = fullTime.includes(' ') ? fullTime.split(' ') : ['', fullTime];
-                    const shortDate = datePart.length >= 10 ? datePart.slice(5) : datePart;
-                    const hasCache = !event.usageIncomplete && (event.cacheReadTokens > 0 || event.cacheWriteTokens > 0);
-                    const rowTitle = [
-                      `${event.providerName} · ${event.providerId}/${event.modelId}`,
-                      `${fullTime} → ${formatEventTime(event.finishedAt)}`,
-                      event.conversationTitle ? `会话 ${event.conversationTitle}` : formatSourceKind(event.sourceKind),
-                    ].filter(Boolean).join('\n');
-
-                    return (
-                      <button
-                        key={event.requestId}
-                        type="button"
-                        role="listitem"
-                        className={`req-event-row${selected ? ' is-selected' : ''}`}
-                        aria-current={selected ? 'true' : undefined}
-                        title={rowTitle}
-                        onClick={() => setSelectedRequestId(selected ? null : event.requestId)}
-                      >
-                        <div className="req-event-main">
-                          <div className="req-event-head">
-                            <i className={`req-status-dot is-${outcome.tone}`} aria-label={outcome.label} />
-                            <strong className="req-model-main">{formatModelHeading(event)}</strong>
-                            {event.outcome !== 'done' && (
-                              <span className={`req-outcome-badge is-${outcome.tone}`}>{outcome.label}</span>
-                            )}
-                          </div>
-                          <div className="req-event-meta">
-                            <span className="req-event-time">{shortDate ? `${shortDate} ${clockPart}` : clockPart}</span>
-                            {subline && (
-                              <>
-                                <span className="req-meta-sep" aria-hidden="true">·</span>
-                                <span className="req-event-sub">{subline}</span>
-                              </>
-                            )}
-                          </div>
-                        </div>
-
-                        <div className="req-event-metrics">
-                          <div className="req-event-primary">
-                            {speedText !== '—' && <span className="req-speed-main">{speedText}</span>}
-                            <span className="req-metric-muted">{latencyText}</span>
-                            <span className={`is-cost-${cost.tone}`} title={cost.title}>
-                              {cost.tone === 'plan' || cost.tone === 'free'
-                                ? <span className={`req-cost-chip is-${cost.tone}`}>{cost.label}</span>
-                                : <span className="req-cost-value">{cost.label}</span>}
-                            </span>
-                            <ChevronRight className="req-row-chevron" aria-hidden="true" />
-                          </div>
-                          <div className="req-event-secondary">
-                            {event.usageIncomplete ? (
-                              <span className="req-token-muted">用量未返回</span>
-                            ) : (
-                              <>
-                                <span><em>入</em> {formatCompactTokens(event.inputTokens)}</span>
-                                <span className="req-token-sep">·</span>
-                                <span><em>出</em> {formatCompactTokens(event.outputTokens)}</span>
-                                {hasCache && (
-                                  <>
-                                    <span className="req-token-sep">·</span>
-                                    <span>
-                                      <em>缓存</em> {formatCompactTokens(event.cacheReadTokens)}
-                                      {hit.tone !== 'none' && (
-                                        <> <strong className={`is-hit-${hit.tone}`}>{hit.label}</strong></>
-                                      )}
-                                    </span>
-                                  </>
-                                )}
-                              </>
-                            )}
-                          </div>
-                        </div>
-                      </button>
-                    );
-                  })}
+                <div ref={listTopRef} aria-busy={loading}>
+                  <RequestEventList items={items} lockedConversation={lockedConversation} selected={selectedRequestId}
+                    onSelect={id => changePanelSelection(selectedRequestId, selectedRequestId === id ? null : id, setSelectedRequestId)} />
                 </div>
 
                 {(() => {
@@ -883,7 +664,7 @@ export function RequestEventsSettings({
                   return (
                     <footer className="request-events-footer">
                       <span className="req-pagination-summary">
-                        第 {formatExactTokens(rangeStart)}–{formatExactTokens(rangeEnd)} 条，共 {formatExactTokens(totalCount)} 条
+                        {totalPages > 1 && <>第 {formatExactTokens(rangeStart)}–{formatExactTokens(rangeEnd)} 条，</>}共 {formatExactTokens(totalCount)} 条
                       </span>
 
                       <div className="req-pagination-controls">
@@ -954,7 +735,7 @@ export function RequestEventsSettings({
               count={items.length}
               onMove={(dir) => {
                 const target = items[selectedIndex + dir];
-                if (target) setSelectedRequestId(target.requestId);
+                if (target) changePanelSelection(selectedRequestId, target.requestId, setSelectedRequestId);
               }}
               onClose={() => setSelectedRequestId(null)}
               onOpenConversation={onOpenConversation}

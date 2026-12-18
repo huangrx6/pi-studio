@@ -17,14 +17,14 @@ import { applyWindowTheme } from './theme-transition.ts';
 export type ThemePreference = 'light' | 'dark' | 'system';
 /** ID 用于主窗口和菜单栏的持久化偏好。更新色板时沿用已有 ID。 */
 export const PALETTE_PRESETS = [
-  { id: 'ocean', label: '海蓝', description: '清澈沉稳的海蓝色' },
-  { id: 'teal', label: '松青', description: '冷冽通透的松石青' },
-  { id: 'jade', label: '翠绿', description: '沉静耐看的翡翠绿' },
-  { id: 'gold', label: '琥珀', description: '温润内敛的古铜金' },
-  { id: 'amber', label: '珊瑚', description: '带橙调的暖珊瑚红' },
-  { id: 'rose', label: '绯樱', description: '柔雅克制的玫瑰绯红' },
-  { id: 'berry', label: '鸢尾', description: '带蓝调的冷艳鸢尾紫' },
-  { id: 'slate', label: '钛灰', description: '极简无彩感的石墨钛灰' },
+  { id: 'ocean', label: '电光蓝', description: '明快的电光蓝' },
+  { id: 'teal', label: '湖水青', description: '清透的湖水青' },
+  { id: 'jade', label: '薄荷绿', description: '清新的薄荷绿' },
+  { id: 'gold', label: '日落橙', description: '明亮的日落橙' },
+  { id: 'amber', label: '珊瑚红', description: '偏暖的珊瑚红' },
+  { id: 'rose', label: '玫瑰粉', description: '鲜明的玫瑰粉' },
+  { id: 'berry', label: '极光紫', description: '偏蓝的极光紫' },
+  { id: 'slate', label: '银灰', description: '冷调银灰' },
 ] as const;
 export type PalettePreference = typeof PALETTE_PRESETS[number]['id'];
 /** 工作步骤（工具调用/思考）的展示密度。 */
@@ -37,7 +37,7 @@ export type LinkPreference = 'external' | 'window';
 export type InspectorDefaultMode = 'hidden' | 'compact' | 'expanded';
 export type ExtensionPlacement = 'header' | 'above' | 'below' | 'statusbar' | 'hidden';
 /** 全局圆角风格，映射到 RADIUS_PRESETS。 */
-export type RadiusStyle = 'square' | 'compact' | 'standard' | 'soft';
+export type RadiusStyle = keyof typeof RADIUS_PRESETS;
 /** 工作流光配色：跟随主题强调色及 7 套独立校准的高清渐变色板。 */
 export const GLOW_PALETTES = [
   { id: 'accent', label: '主题色', description: '跟随当前强调色，最克制耐看' },
@@ -469,7 +469,6 @@ const STEP_COLLAPSES = new Set<StepCollapse>(['after-answer', 'keep-open', 'manu
 const INSPECTOR_DEFAULT_MODES = new Set<InspectorDefaultMode>(['hidden', 'compact', 'expanded']);
 const LINK_PREFERENCES = new Set<LinkPreference>(['external', 'window']);
 const TOAST_POSITION_IDS = new Set<ToastPosition>(TOAST_POSITIONS.map((item) => item.id));
-const RADIUS_STYLES = new Set<RadiusStyle>(['square', 'compact', 'standard', 'soft']);
 const GLOW_PALETTE_IDS = new Set<GlowPalette>(GLOW_PALETTES.map((item) => item.id));
 const THINKING_SLIDER_STYLE_IDS = new Set<ThinkingSliderStyle>(THINKING_SLIDER_STYLES.map((item) => item.id));
 const THINKING_SLIDER_PALETTE_IDS = new Set<ThinkingSliderPalette>(THINKING_SLIDER_PALETTES.map((item) => item.id));
@@ -793,7 +792,7 @@ export function normalizePreferences(value: unknown): Preferences {
     toastPosition: TOAST_POSITION_IDS.has(source.toastPosition as ToastPosition)
       ? source.toastPosition as ToastPosition
       : DEFAULT_PREFERENCES.toastPosition,
-    radiusStyle: RADIUS_STYLES.has(source.radiusStyle as RadiusStyle)
+    radiusStyle: typeof source.radiusStyle === 'string' && Object.hasOwn(RADIUS_PRESETS, source.radiusStyle)
       ? source.radiusStyle as RadiusStyle
       : DEFAULT_PREFERENCES.radiusStyle,
     canvasStyle: CANVAS_STYLE_IDS.has(source.canvasStyle as CanvasStyle)
@@ -888,12 +887,13 @@ function browserStorage(): KeyValueStorage | null {
  * tag/control/card/panel 分别对应标签、输入控件、卡片、浮层面板，
  * round 是胶囊类元素（999 表示完全圆角）。App 会把这些值写成 CSS 变量。
  */
-export const RADIUS_PRESETS: Record<RadiusStyle, { tag: number; control: number; card: number; panel: number; round: number }> = {
+export const RADIUS_PRESETS = {
   square: { tag: 0, control: 0, card: 0, panel: 0, round: 0 },
   compact: { tag: 2, control: 4, card: 6, panel: 8, round: 999 },
   standard: { tag: 3, control: 6, card: 10, panel: 12, round: 999 },
   soft: { tag: 4, control: 8, card: 12, panel: 16, round: 999 },
-};
+  rounded: { tag: 5, control: 10, card: 16, panel: 20, round: 999 },
+} satisfies Record<string, { tag: number; control: number; card: number; panel: number; round: number }>;
 
 /** 最近一次生效的偏好；供 React 树外的工具函数同步读取。 */
 let activePreferences = DEFAULT_PREFERENCES;

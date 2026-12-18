@@ -24,6 +24,7 @@ function compile(path, imports = {}) {
 const helper = compile('../../web/src/features/extensions/extension-install-session.ts', { '../../shared/lib/error-text': { errorText } });
 const { ExtensionInstallDialog } = compile('../../web/src/features/extensions/ExtensionInstallDialog.tsx', {
   './extension-install-session': helper,
+  './extension-presentation': compile('../../web/src/features/extensions/extension-presentation.ts'),
   '../../shared/settings/SettingsToast': { useSettingsToast: () => () => {} },
   '../../shared/ui/InfoHint': { InfoHint: () => null },
   '../../shared/settings/SettingsDialog': { SettingsDialog: ({ title, action, unavailable, children, footerHint }) => React.createElement('section', null,

@@ -42,7 +42,6 @@
   padding: 0 11px;
   border-radius: var(--radius-control);
   border: 1px solid var(--border);
-  background: var(--surface-canvas);
   color: var(--text);
   font-size: var(--text-body);
   box-sizing: border-box;
@@ -63,16 +62,6 @@
 .mobile-settings-inline input {
   flex: 1;
   min-width: 0;
-}
-
-.mobile-settings-spin {
-  width: 14px;
-  height: 14px;
-  animation: mobile-settings-spin 900ms linear infinite;
-}
-
-@keyframes mobile-settings-spin {
-  to { transform: rotate(360deg); }
 }
 
 .mobile-settings-feedback {

@@ -100,13 +100,21 @@
      the conversation. Users can still resize it from the splitter; this is
      the comfortable default for the common two-column layout. */
   --panel-w: 390px;
-  --content: 740px; /* Centred reading and settings column. */
+  /* 当前栏决定留白。正文和表单、列表和图表各有一个上限，多栏工具仅使用基础留白。
+     在与栏等宽的外层应用一次，避免嵌套滚动区重复扣除边距。 */
+  --page-content-width: 860px;
+  --page-list-width: 960px;
+  --page-padding: clamp(var(--space-4), 3cqw, var(--space-8));
+  --page-reading: max(var(--page-padding), (100% - var(--page-content-width)) / 2);
+  --page-list: max(var(--page-padding), (100% - var(--page-list-width)) / 2);
+  --content: var(--page-content-width);
   --content-gutter: var(--space-2); /* Exposed canvas edges and inset workbench surfaces. */
   /* 轨迹页保持稳定的外框，点击记录后在框内打开右侧详情。 */
-  --session-view-width: 960px;
+  --session-view-width: var(--page-list-width);
   /* 对话与设置共用正文列宽和左右留白，窄窗与分栏都在此收紧。 */
-  --session-gutter: var(--space-8);
+  --session-gutter: var(--page-padding);
   --header-height: 44px;
+  --titlebar-filter: blur(1.5px);
   --toolbar-height: 36px;
   /* 自定义背景的运行时默认值；BackgroundLayer 会按用户偏好覆盖这三个变量。 */
   --background-media-opacity: 68%;
@@ -125,17 +133,21 @@
   --transition: 160ms ease;
   /* 行、拖拽把手这类高频小元素用比标准控件更短的一档，避免鼠标扫过时出现拖尾。 */
   --transition-fast: 120ms ease;
-  --motion-enter: 160ms cubic-bezier(.22, 1, .36, 1);
+  --motion-enter: 160ms var(--studio-ease-out);
+  --motion-popover: 140ms var(--studio-ease-out);
+  --motion-crossfade: 150ms cubic-bezier(.32, 0, .2, 1);
   --motion-expand: 220ms cubic-bezier(.22, 1, .36, 1);
   --motion-switch: 200ms cubic-bezier(.22, 1, .36, 1);
   --motion-press: 110ms cubic-bezier(.2, 0, 0, 1);
   /* 加载提示共用尺寸与动效。行内状态保留一行，独立区域为内容预留空间。 */
-  --loading-icon-size: var(--icon-xs);
-  --loading-panel-icon-size: var(--icon-lg);
+  --loading-icon-size: var(--icon-sm);
+  --loading-panel-icon-size: var(--icon-xl);
+  --loading-page-icon-size: 48px;
+  --loading-cycle: 1.44s;
+  --loading-stagger: 120ms;
   --loading-section-height: 96px;
   --loading-delay: 160ms;
   --loading-spin-duration: 1s;
-  --shell-transition: 300ms cubic-bezier(.22, .8, .2, 1);
   --settings-group-gap: var(--space-6);
   --settings-section-gap: var(--settings-group-gap);
   --settings-heading-gap: var(--space-3);
@@ -155,33 +167,38 @@
   --settings-motion-out: cubic-bezier(.16, 1, .3, 1);
   --settings-motion-in: cubic-bezier(.32, 0, .67, 0);
   --settings-page-enter: 180ms;
-  --settings-dialog-enter: 240ms;
-  --settings-dialog-exit: 170ms;
+  --settings-dialog-enter: 180ms;
+  --settings-dialog-exit: 120ms;
   --studio-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --studio-enter-duration: 180ms;
-  --studio-page-duration: 300ms;
-  --studio-sidebar-duration: 220ms;
-  --studio-card-duration: 260ms;
-  --studio-stagger-step: 22ms;
-  --studio-panel-duration: 280ms;
-  --studio-panel-easing: cubic-bezier(.32, .12, .42, 1);
+  --studio-page-duration: 150ms;
+  --studio-card-duration: 160ms;
+  --studio-stagger-step: 12ms;
   --studio-sheet-duration: 200ms;
 }
 
 :root[data-reduced-motion="true"] {
+  --motion-enter: 0ms;
+  --motion-popover: 0ms;
+  --motion-expand: 0ms;
+  --motion-switch: 0ms;
+  --settings-dialog-enter: 0ms;
+  --settings-dialog-exit: 0ms;
   --motion-press: 0ms;
   --settings-page-enter: 0ms;
   --studio-enter-duration: 0ms;
   --studio-page-duration: 0ms;
-  --studio-sidebar-duration: 0ms;
   --studio-card-duration: 0ms;
   --studio-stagger-step: 0ms;
-  --studio-panel-duration: 0ms;
   --studio-sheet-duration: 0ms;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  :root { --motion-press: 0ms; }
+  :root {
+    --motion-press: 0ms;
+    --studio-sheet-duration: 0ms;
+    --studio-enter-duration: 0ms;
+  }
 }
 
 @media (max-width: 1200px) {
@@ -189,7 +206,6 @@
     --sidebar-min-width: 224px;
     --sidebar-menu-width: 224px;
     --panel-w: 320px;
-    --session-gutter: var(--space-6);
   }
 }
 
@@ -199,13 +215,8 @@
     --sidebar-max-width: 252px;
     --sidebar-rail-width: var(--space-10);
     --sidebar-menu-width: 192px;
-    --session-gutter: var(--space-4);
     --settings-title-mark: var(--row-height);
     --settings-art-size: 104px;
     --settings-art-size-compact: 80px;
   }
-}
-
-@container main-pane (max-width: 660px) {
-  .main > *, .settings-content { --session-gutter: var(--space-4); }
 }

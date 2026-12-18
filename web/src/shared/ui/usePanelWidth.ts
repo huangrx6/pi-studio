@@ -1,47 +1,44 @@
-import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
-import { maximumPanelWidth, MIN_PANEL_WIDTH, normalizePanelWidth, panelUsesOverlay } from './panel-width.ts';
+import { useCallback, useLayoutEffect, useState } from 'react';
+import { MIN_PANEL_WIDTH, normalizePanelWidth, panelDimensions } from './panel-width.ts';
 
-const STORAGE_KEY = 'pi-studio:panel-width';
+const STORAGE_KEY = 'studio.detail.md';
+let preference: number | null | undefined;
+let pendingSave: number | undefined;
 
-/** Preserve the user's preferred width while temporarily clamping it to the current window. */
-export function usePanelWidth(sidebarCollapsed: boolean, storageKey = STORAGE_KEY, initialWidth?: number) {
-  const [preferred, setPreferred] = useState<number>(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem(storageKey) || 'null');
-      return normalizePanelWidth(saved ?? initialWidth ?? null);
-    } catch { return normalizePanelWidth(initialWidth ?? null); }
-  });
-  const [maximum, setMaximum] = useState(() => maximumPanelWidth(window.innerWidth, 0));
-  const [overlay, setOverlay] = useState(() => panelUsesOverlay(window.innerWidth, 0));
+function readWidth() {
+  if (preference !== undefined) return preference;
+  try {
+    return normalizePanelWidth(JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null'));
+  } catch { return null; }
+}
+
+export function usePanelWidth(workspace: HTMLElement | null | undefined, railOpen?: boolean) {
+  const [preferred, setPreferred] = useState(readWidth);
+  const [available, setAvailable] = useState(window.innerWidth);
+  // Remeasure synchronously on rail changes. ResizeObserver handles manual resizing.
   useLayoutEffect(() => {
-    const sidebar = document.querySelector('.sidebar');
-    const measure = () => {
-      // Fullscreen temporarily hides the sidebar; its configured width still
-      // applies when returning to the conversation after a window resize.
-      const sidebarWidth = sidebarCollapsed ? 0 : sidebar ? Number.parseFloat(getComputedStyle(sidebar).width) || 0 : 0;
-      setMaximum(maximumPanelWidth(window.innerWidth, sidebarWidth));
-      setOverlay(panelUsesOverlay(window.innerWidth, sidebarWidth));
-    };
-    measure();
+    if (!workspace) return;
+    const measure = () => setAvailable(workspace.clientWidth);
     const observer = new ResizeObserver(measure);
-    if (sidebar) observer.observe(sidebar);
-    window.addEventListener('resize', measure);
-    return () => {
-      observer.disconnect();
-      window.removeEventListener('resize', measure);
-    };
-  }, [sidebarCollapsed]);
+    observer.observe(workspace);
+    measure();
+    return () => observer.disconnect();
+  }, [workspace, railOpen]);
+  const dimensions = panelDimensions(available, preferred);
+  const save = useCallback((width: number | null) => {
+    preference = width;
+    setPreferred(width);
+    window.clearTimeout(pendingSave);
+    pendingSave = window.setTimeout(() => {
+      try {
+        if (width === null) localStorage.removeItem(STORAGE_KEY);
+        else localStorage.setItem(STORAGE_KEY, String(width));
+      } catch { /* Keep the in-memory preference. */ }
+    }, 150);
+  }, []);
   const resizePanel = useCallback((width: number) => {
-    if (!Number.isFinite(width)) return;
-    setPreferred(Math.round(Math.max(MIN_PANEL_WIDTH, Math.min(maximum, width))));
-  }, [maximum]);
-  useEffect(() => {
-    // 拖动时每次 pointermove 都会调用 resizePanel；落盘交给 effect 合并。
-    const timer = setTimeout(() => {
-      try { localStorage.setItem(storageKey, JSON.stringify(preferred)); }
-      catch { /* The window remains usable if storage is unavailable. */ }
-    }, 200);
-    return () => clearTimeout(timer);
-  }, [preferred, storageKey]);
-  return { panelWidth: Math.min(preferred, maximum), panelMaxWidth: maximum, panelOverlay: overlay, resizePanel };
+    if (Number.isFinite(width)) save(Math.max(MIN_PANEL_WIDTH, Math.min(dimensions.panelMaxWidth, Math.round(width))));
+  }, [dimensions.panelMaxWidth, save]);
+  const resetPanel = useCallback(() => save(null), [save]);
+  return { ...dimensions, hasCustomWidth: preferred !== null, resizePanel, resetPanel };
 }

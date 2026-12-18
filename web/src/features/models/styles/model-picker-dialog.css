@@ -39,12 +39,12 @@
 .thread-picker nav section { display: flex; flex-direction: column; gap: 3px; }
 .thread-picker nav section + section { margin-top: 12px; }
 .thread-picker h3 { margin: 4px 10px 4px; font: var(--font-label); color: var(--muted); }
-.thread-picker :is(nav, header, footer, .thread-picker-models) button:not(.spatial-primary-btn, .model-option, .pi-select-trigger) { display: flex; align-items: center; padding: 8px 10px; gap: 10px; border: 0; background: transparent; color: var(--text); border-radius: var(--radius-control); font-size: var(--text-label); }
+.thread-picker :is(nav, header, footer, .thread-picker-models) button:not(.spatial-primary-btn, .spatial-secondary-btn, .model-option, .pi-select-trigger) { display: flex; align-items: center; padding: 8px 10px; gap: 10px; border: 0; background: transparent; color: var(--text); border-radius: var(--radius-control); font-size: var(--text-label); }
 .thread-picker-body :is(nav, .thread-picker-models) button { width: 100%; text-align: left; overflow-wrap: anywhere; }
 .thread-picker-body :is(nav, .thread-picker-models) button > span:last-of-type { flex: 1; min-width: 0; }
 .thread-picker-body nav button > span:last-child, .thread-picker-models h3 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .thread-picker-body :is(nav, .thread-picker-models) button:not(.spatial-primary-btn) { justify-content: flex-start; }
-.thread-picker :is(nav, header, footer, .thread-picker-models) button:not(.spatial-primary-btn, .model-option, .pi-select-trigger):hover { background: var(--surface-hover); }
+.thread-picker :is(nav, header, footer, .thread-picker-models) button:not(.spatial-primary-btn, .spatial-secondary-btn, .model-option, .pi-select-trigger):hover { background: var(--surface-hover); }
 .thread-picker-body :is(nav, .thread-picker-models) button[aria-pressed=true]:not(.spatial-primary-btn) { color: var(--accent); background: var(--accent-soft); }
 .thread-picker-models { display: flex; flex: 1; flex-direction: column; min-width: 0; padding: 12px 14px 14px; }
 .thread-picker-models > :is(h3, input) { flex: none; }
@@ -266,9 +266,4 @@
   border-color: var(--border-hover);
   background: var(--control-hover-bg);
   color: var(--text);
-}
-.thread-picker-refresh[aria-busy="true"] svg { animation: model-directory-refresh 1s linear infinite; }
-@keyframes model-directory-refresh { to { transform: rotate(1turn); } }
-@media (prefers-reduced-motion: reduce) {
-  .thread-picker-refresh[aria-busy="true"] svg { animation: none; }
 }

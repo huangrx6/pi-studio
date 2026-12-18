@@ -94,7 +94,7 @@ function ContextList({ rounds, completedRounds, pathRoundIds, customIds, disable
         <button type="button" onClick={() => { setQuery(''); setFilter('all'); }}>查看全部对话</button>
       </li>}
     </ul>
-    <footer className="board-context-footer">
+    <footer className="board-context-footer panel-footer">
       <div className="board-context-count" aria-live="polite">
         <strong>已选 {selected.size} / {total} 轮</strong>
         {over > 0 ? <span role="alert">自选最多 {MAX_CUSTOM_CONTEXT_TURNS} 轮，还需移除 {over} 轮</span>
@@ -130,7 +130,7 @@ export function BoardContextPicker(props: Props) {
       {mode === 'none' ? <Sparkles size={13} /> : <Layers size={13} />}
       <span>{summary}</span><ChevronRight size={12} />
     </button>
-    {open && <SideDrawer label="提问上下文" icon={Layers} className="board-context-drawer" size="lg" expandWidth="reading" onClose={() => setOpen(false)}>
+    {open && <SideDrawer layout="list" label="提问上下文" icon={Layers} className="board-context-drawer" onClose={() => setOpen(false)}>
       {({ requestClose }) => <ContextList {...props} requestClose={requestClose} />}
     </SideDrawer>}
   </div>;

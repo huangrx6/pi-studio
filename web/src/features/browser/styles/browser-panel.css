@@ -408,8 +408,6 @@
 .browser-live-stop svg {
   width: var(--icon-xs);
   height: var(--icon-xs);
-  fill: currentColor;
-  stroke: none;
 }
 .browser-live-resume {
   background: var(--surface-floating);
@@ -424,7 +422,6 @@
 .browser-live-resume svg {
   width: calc(var(--icon-xs) + 1px);
   height: calc(var(--icon-xs) + 1px);
-  fill: currentColor;
 }
 
 .browser-stage.is-viewport-emulated {

@@ -5,7 +5,7 @@ import {
   ChevronRight,
   CircleX,
   Clock3,
-  Cpu,
+  Hexagon,
   FolderGit2,
   GitFork,
   Layers3,
@@ -459,7 +459,7 @@ export function SubagentTranscriptView({
           </button>}
         </div>}
         <div className="agent-context-meta">
-          <span><Cpu /><small>模型</small><strong>{child.model || '继承父智能体'}</strong></span>
+          <span><Hexagon /><small>模型</small><strong>{child.model || '继承父智能体'}</strong></span>
           <span><Sparkles /><small>思考强度</small><strong>{thinkingLabel(child.thinking)}</strong></span>
           <span><FolderGit2 /><small>上下文</small><strong>{contextLabel(child.context)}</strong></span>
           <span><Clock3 /><small>耗时</small><strong>{duration(child.durationMs)}</strong></span>

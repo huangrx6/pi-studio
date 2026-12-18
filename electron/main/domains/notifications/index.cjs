@@ -111,9 +111,7 @@ function formatDeliveryError(rawError) {
   const text = typeof rawError === 'string' ? rawError.trim() : '';
   if (process.platform === 'darwin' && /UNErrorDomain.*1\b|NotificationsNotAllowed/i.test(text)) {
     const targetApp = app.isPackaged ? 'Weave' : 'Electron';
-    return app.isPackaged
-      ? `macOS 未授予「${targetApp}」通知权限（UNErrorDomain 1）。请点击右侧「打开系统设置」，在通知列表中开启「${targetApp}」的允许通知。`
-      : `macOS 未授予开发宿主进程「${targetApp}」通知权限（UNErrorDomain 1）。开发模式下请在「系统设置 → 通知」中搜索并开启「${targetApp}」的允许通知（正式打包版显示为 Weave）。`;
+    return `请在「系统设置 → 通知」中选择 ${targetApp}，开启「允许通知」。`;
   }
   return text || '系统未允许送达通知，请在系统设置中开启通知权限。';
 }

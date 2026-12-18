@@ -20,6 +20,7 @@
     compact: { tag: 2, control: 4, card: 6, panel: 8, round: 999 },
     standard: { tag: 3, control: 6, card: 10, panel: 12, round: 999 },
     soft: { tag: 4, control: 8, card: 12, panel: 16, round: 999 },
+    rounded: { tag: 5, control: 10, card: 16, panel: 20, round: 999 },
   };
   const radii = radiusPresets[preferences?.radiusStyle] || radiusPresets.standard;
   if (root.style) {

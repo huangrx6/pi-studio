@@ -1,10 +1,3 @@
-/* ============================================================================
- * Two-Column Interactive Schedule Workspace:
- * - Left Rail: Mini Month + Glowing Next-Run Spotlight + Active Plans Legend
- * - Right Stage: Full-height container with crisp fixed 56px/hr scrollable
- *   24-hour Week / Day grid, smart same-hour multi-task clustering + popover
- * ========================================================================== */
-
 .ps-workspace:has(.pcal-board) {
   height: 100%;
   min-height: 760px;
@@ -12,7 +5,7 @@
 
 .pcal-board {
   display: grid;
-  grid-template-columns: 256px minmax(0, 1fr);
+  grid-template-columns: 228px minmax(0, 1fr);
   gap: var(--space-4);
   align-items: stretch;
   flex: 1 1 0;
@@ -35,8 +28,7 @@
   padding: var(--space-4);
   border: 1px solid var(--border);
   border-radius: var(--radius-panel);
-  background: var(--surface-raised);
-  box-shadow: var(--shadow-float);
+  background: var(--surface-canvas);
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
@@ -120,7 +112,7 @@
 }
 
 .pcal-mini-day.is-selected {
-  background: var(--accent);
+  background: var(--button-bg);
   color: var(--on-button);
   font-weight: var(--weight-semibold);
 }
@@ -138,161 +130,41 @@
   background: var(--on-button);
 }
 
-/* Glowing Next Execution Spotlight Card */
-.pcal-spotlight {
-  position: relative;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-panel);
-  background: var(--surface-raised);
-  box-shadow: var(--shadow-float);
-  overflow: hidden;
-  flex: none;
-}
-
-.pcal-spotlight.is-armed {
-  border-color: var(--accent-soft);
-}
-
-.pcal-spotlight-glow {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background:
-    radial-gradient(ellipse 90% 70% at 14% 0%, var(--accent-soft), transparent 72%),
-    radial-gradient(ellipse 75% 65% at 96% 100%, var(--success-soft), transparent 72%);
-  opacity: 0.9;
-}
-
-.pcal-spotlight-inner {
-  position: relative;
-  z-index: 1;
-  padding: var(--space-4);
-  display: grid;
-  gap: var(--space-3);
-}
-
-.pcal-spotlight-top {
+.pcal-next {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: var(--space-2);
+  padding: var(--space-4);
+  background: var(--accent-tint);
+  border-radius: var(--radius-card);
+  color: var(--muted);
+  font: var(--font-description);
 }
-
-.pcal-spotlight-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: var(--text-caption);
-  font-weight: var(--weight-semibold);
-  color: var(--accent);
-}
-
-.pcal-spotlight-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 8px;
-  border-radius: var(--radius-round);
-  background: var(--surface-raised);
-  border: 1px solid var(--border);
-  color: var(--text-2);
-  font-size: var(--text-caption);
-  font-variant-numeric: tabular-nums;
-}
-
 .pcal-spotlight-hero {
+  flex: 1;
+  min-width: 0;
   display: grid;
-  gap: 4px;
-  text-align: start;
+  gap: var(--space-1);
+  text-align: left;
+  color: var(--text-2);
   padding: 0;
 }
-
-.pcal-spotlight-clock {
-  font-family: var(--mono);
-  font-size: calc(var(--text-display) * 1.2);
-  font-weight: var(--weight-semibold);
-  letter-spacing: -0.04em;
-  line-height: 1.05;
-  color: var(--text);
-  font-variant-numeric: tabular-nums;
-}
-
-.pcal-spotlight-title {
-  font-size: var(--text-subtitle);
-  font-weight: var(--weight-semibold);
-  color: var(--text);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.pcal-spotlight-meta {
-  font-size: var(--text-caption);
-  color: var(--muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.pcal-spotlight-actions {
+.pcal-spotlight-hero > span {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-1);
+  color: var(--accent);
 }
-
-.pcal-spot-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  height: 30px;
-  padding: 0 var(--space-3);
-  border-radius: var(--radius-button);
-  border: 1px solid var(--border);
-  background: var(--surface-raised);
+.pcal-spotlight-hero strong {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font: var(--font-item);
   color: var(--text);
-  font-size: var(--text-caption);
-  font-weight: var(--weight-medium);
-  transition: background-color var(--transition-fast), border-color var(--transition-fast), opacity var(--transition-fast);
 }
-
-.pcal-spot-btn:hover {
-  border-color: var(--border-hover);
-  background: var(--surface-hover);
-}
-
-.pcal-spot-btn.is-primary {
-  flex: 1;
-  border-color: var(--button-bg);
-  background: var(--button-bg);
-  color: var(--on-button);
-  transition: filter var(--transition-fast);
-}
-
-.pcal-spot-btn.is-primary:hover:not(:disabled) {
-  border-color: var(--button-bg);
-  background: var(--button-bg);
-  color: var(--on-button);
-  filter: brightness(1.08);
-}
-
-.pcal-spotlight-empty {
-  display: grid;
-  gap: 4px;
-  padding-block: var(--space-2);
-}
-
-.pcal-spotlight-empty strong {
-  font-family: var(--mono);
-  font-size: var(--text-display);
-  color: var(--text-3);
-  line-height: 1;
-}
-
-.pcal-spotlight-empty span {
-  font-size: var(--text-caption);
-  color: var(--muted);
-}
+.pcal-spotlight-hero:hover strong { color: var(--accent); }
+.pcal-next .icon-button { color: var(--accent); background: var(--accent-soft); }
+.pcal-next .icon-button:hover { background: var(--accent-soft-border); }
 
 /* Active Plans Quick Legend */
 .pcal-legend-head {
@@ -354,7 +226,7 @@
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--success);
+  background: var(--border-strong);
   flex: none;
 }
 
@@ -392,8 +264,7 @@
   flex-direction: column;
   border: 1px solid var(--border);
   border-radius: var(--radius-panel);
-  background: var(--surface-raised);
-  box-shadow: var(--shadow-float);
+  background: var(--surface-canvas);
   overflow: hidden;
   min-width: 0;
   min-height: 0;
@@ -614,8 +485,8 @@
   height: 16px;
   padding: 0 4px;
   border-radius: var(--radius-round);
-  background: var(--accent-soft);
-  color: var(--accent);
+  background: var(--tint-neutral);
+  color: var(--muted);
   font-size: var(--text-caption);
   font-weight: var(--weight-semibold);
   display: inline-flex;
@@ -680,12 +551,8 @@
   border-inline-end: 0;
 }
 
-.pcal-hour-cell.is-today {
-  background: var(--tint-neutral);
-}
-
 .pcal-hour-cell.is-selected {
-  background: var(--accent-tint);
+  background: var(--tint-neutral);
 }
 
 .pcal-slot-add {
@@ -733,26 +600,15 @@
   border-color: var(--accent);
 }
 
-.pcal-compact-pill.is-succeeded,
-.pcal-compact-pill.is-running {
-  background: var(--success-soft);
-  border-color: var(--success-soft);
-}
-
-.pcal-compact-pill.is-failed {
-  background: var(--error-soft);
-  border-color: var(--error-border);
-}
-
-.pcal-compact-pill.is-needs_review {
-  background: var(--warning-soft);
-  border-color: var(--warning-border);
-}
-
-.pcal-compact-pill.is-cancelled {
+/* Let the time and title lead. Colour is reserved for upcoming runs and exceptions. */
+.pcal-board :is(.pcal-compact-pill, .pcal-day-event-card):not(.is-scheduled, .is-queued, .is-running) {
   background: var(--tint-neutral);
-  border-color: var(--border);
+  border-color: transparent;
+  time { color: var(--muted); }
+  &:hover { border-color: var(--border-hover); }
 }
+.pcal-board .is-failed .pcal-compact-state { color: var(--error); }
+.pcal-board .is-needs_review .pcal-compact-state { color: var(--warning); }
 
 .pcal-compact-top {
   display: flex;
@@ -768,12 +624,6 @@
   font-weight: var(--weight-semibold);
   color: var(--accent);
 }
-
-.pcal-compact-pill.is-succeeded .pcal-compact-top time,
-.pcal-compact-pill.is-running .pcal-compact-top time { color: var(--success); }
-.pcal-compact-pill.is-failed .pcal-compact-top time { color: var(--error); }
-.pcal-compact-pill.is-needs_review .pcal-compact-top time { color: var(--warning); }
-.pcal-compact-pill.is-cancelled .pcal-compact-top time { color: var(--muted); }
 
 .pcal-compact-state {
   color: var(--muted);
@@ -867,22 +717,6 @@
 
 .pcal-day-event-card:hover {
   border-color: var(--accent);
-}
-
-.pcal-day-event-card.is-succeeded,
-.pcal-day-event-card.is-running {
-  background: var(--success-soft);
-  border-color: var(--success-soft);
-}
-
-.pcal-day-event-card.is-failed {
-  background: var(--error-soft);
-  border-color: var(--error-border);
-}
-
-.pcal-day-event-card.is-needs_review {
-  background: var(--warning-soft);
-  border-color: var(--warning-border);
 }
 
 .pcal-day-event-hit {
@@ -983,8 +817,7 @@
   width: min(420px, 100%);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-panel);
-  background: var(--surface-raised);
-  box-shadow: var(--shadow-float);
+  background: var(--surface-canvas);
   overflow: hidden;
 }
 
@@ -1116,12 +949,14 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     height: auto;
   }
+  .pcal-mini-card { grid-row: span 2; }
   .pcal-legend-card {
-    grid-column: 1 / -1;
+    max-height: 240px;
     flex: initial;
   }
   .pcal-stage {
-    height: 560px;
+    height: clamp(460px, 75vh, 720px);
+    grid-row: 1;
   }
 }
 
@@ -1129,4 +964,58 @@
   .pcal-rail {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+.pcal-week-agenda { display: none; }
+@container plans (max-width: 740px) {
+  .pcal-days-header, .pcal-grid-scroll:has(.pcal-hourly-week) { display: none; }
+  .pcal-stage-bar { gap: var(--space-2); }
+  .pcal-stage-controls { flex: 1 1 100%; justify-content: space-between; }
+  .pcal-week-agenda {
+    display: block;
+    overflow-y: auto;
+    padding-inline: var(--space-3);
+  }
+  .pcal-week-agenda section {
+    display: grid;
+    grid-template-columns: 48px minmax(0, 1fr);
+    gap: var(--space-2);
+    align-items: start;
+    padding-block: var(--space-2);
+  }
+  .pcal-week-agenda section + section { border-top: 1px solid var(--divider); }
+  .pcal-agenda-date {
+    display: grid;
+    gap: 2px;
+    padding: var(--space-2) 0;
+    font: var(--font-description);
+    border-radius: var(--radius-control);
+    color: var(--muted);
+  }
+  .pcal-agenda-date strong { font: var(--font-heading); }
+  .pcal-agenda-date[aria-pressed=true] { background: var(--accent-tint); color: var(--accent); }
+  .pcal-agenda-event, .pcal-agenda-empty {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    width: 100%;
+    min-height: 40px;
+    padding: var(--space-2);
+    border-radius: var(--radius-control);
+    font: var(--font-description);
+    color: var(--muted);
+  }
+  .pcal-week-agenda button:hover { background: var(--nav-hover-bg); }
+  .pcal-agenda-event[aria-current] { background: var(--accent-tint); }
+  .pcal-agenda-event time { font-variant-numeric: tabular-nums; }
+  .pcal-agenda-event strong {
+    flex: 1;
+    color: var(--text);
+    font: var(--font-label);
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    text-align: start;
+  }
+
 }

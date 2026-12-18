@@ -1,5 +1,5 @@
 import { forwardRef, useId, type ButtonHTMLAttributes } from 'react';
-import '../styles/hint-button.css';
+import { HintText } from './HintText';
 
 type HintButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'title'> & {
   hint?: string;
@@ -41,7 +41,7 @@ export const HintButton = forwardRef<HTMLButtonElement, HintButtonProps>(
         {children}
       </button>
       <span id={hintId} {...{ popover: 'hint' }} role="tooltip" data-placement={placement}
-        className="button-hint">{hint || props['aria-label']}</span>
+        className="button-hint hint-surface"><HintText text={hint || props['aria-label']} /></span>
     </>;
   },
 );

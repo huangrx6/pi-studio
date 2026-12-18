@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import type { PlanSchedule, StudioPlan } from '../../types/plans';
 import {
   customIconBadgeSrc,
-  type IconBadgeColor,
   type IconBadgePreset,
   type IconBadgeValue,
 } from '../../shared/ui/IconBadge';
@@ -101,27 +100,24 @@ export function usePlanIconMap(): Record<string, IconBadgeValue> {
   return map;
 }
 
-/** Smart default Lucide icon & color when user hasn't picked a custom icon yet. */
-export function defaultPlanBadgeFallback(
-  plan: Pick<StudioPlan, 'name' | 'schedule'>,
-): { icon: string; color: IconBadgeColor } {
-  const lower = (plan.name || '').toLowerCase();
-  if (/简报|新闻|早报|热搜|资讯|news|brief/.test(lower)) return { icon: 'Newspaper', color: 'ocean' };
-  if (/代码|仓库|提交|审阅|pr|git|code|repo/.test(lower)) return { icon: 'Code', color: 'teal' };
-  if (/备份|同步|归档|backup|sync/.test(lower)) return { icon: 'DatabaseBackup', color: 'emerald' };
-  if (/监控|巡检|告警|健康|monitor|alert|health/.test(lower)) return { icon: 'Activity', color: 'amber' };
-  if (/分析|研报|报表|统计|周报|月报|report|chart/.test(lower)) return { icon: 'ChartBarIncreasing', color: 'violet' };
-  if (/提醒|通知|推送|邮件|消息|notify|mail/.test(lower)) return { icon: 'BellRing', color: 'rose' };
-
-  return fallbackByScheduleKind(plan.schedule?.kind);
+/** Custom badges keep their chosen palette. Automatic icons follow the app accent. */
+export function defaultPlanBadgeFallback(plan: Pick<StudioPlan, 'name' | 'schedule'>) {
+  return { icon: planGlyph(plan.name, plan.schedule?.kind), color: 'accent' as const };
 }
 
-export function fallbackByScheduleKind(
-  kind: PlanSchedule['kind'] | undefined,
-): { icon: string; color: IconBadgeColor } {
-  if (kind === 'interval') return { icon: 'Repeat', color: 'teal' };
-  if (kind === 'daily') return { icon: 'Sun', color: 'amber' };
-  if (kind === 'weekly') return { icon: 'CalendarRange', color: 'ocean' };
-  if (kind === 'monthly') return { icon: 'CalendarCheck', color: 'violet' };
-  return { icon: 'Sparkles', color: 'accent' };
+function planGlyph(name: string, kind: PlanSchedule['kind'] | undefined) {
+  const lower = (name || '').toLowerCase();
+  if (/简报|新闻|早报|晨报|热搜|资讯|news|brief/.test(lower)) return 'Newspaper';
+  if (/代码|仓库|提交|审阅|pr|git|code|repo/.test(lower)) return 'Code';
+  if (/备份|归档|backup/.test(lower)) return 'DatabaseBackup';
+  if (/同步|sync/.test(lower)) return 'RefreshCw';
+  if (/监控|巡检|告警|健康|追踪|monitor|alert|health/.test(lower)) return 'Activity';
+  if (/分析|研报|报表|统计|周报|月报|report|chart/.test(lower)) return 'ChartBarIncreasing';
+  if (/提醒|通知|推送|notify/.test(lower)) return 'BellRing';
+  if (/邮件|收件|mail/.test(lower)) return 'Mail';
+  if (kind === 'interval') return 'Repeat';
+  if (kind === 'daily') return 'Sun';
+  if (kind === 'weekly') return 'CalendarRange';
+  if (kind === 'monthly') return 'CalendarCheck';
+  return 'Sparkles';
 }

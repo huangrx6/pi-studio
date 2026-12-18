@@ -96,7 +96,10 @@
 }
 
 @media (forced-colors: none) {
-  /* Suppress focus rings when Escape restores focus to a pointer-activated control. */
+  /* Suppress focus rings during pointer interaction, Escape dismissal, and shortcut focus restoration. */
+  :root[data-focus-modality="pointer"] :is(:focus, :focus-visible):not(:read-write) {
+    outline: none !important;
+  }
   [data-pointer-dismiss]:is(:focus, :focus-visible) {
     outline: none !important;
     box-shadow: none !important;

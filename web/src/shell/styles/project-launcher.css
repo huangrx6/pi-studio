@@ -384,7 +384,7 @@
 }
 
 .project-launcher-primary-strip:hover .project-launcher-strip-cta {
-  filter: brightness(1.08);
+  background: var(--button-hover);
 }
 
 .project-launcher-strip-cta svg {
@@ -448,7 +448,7 @@
 }
 
 .project-launcher-path-submit:hover:not(:disabled) {
-  filter: brightness(1.08);
+  background: var(--button-hover);
 }
 
 .project-launcher-path-submit:disabled {

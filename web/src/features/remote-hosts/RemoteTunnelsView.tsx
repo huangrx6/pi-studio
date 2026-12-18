@@ -1,6 +1,7 @@
+import { localMotionEnabled, onMotionInterrupted } from '../../shared/lib/motion';
 import { useRemoteList } from './useRemoteList';
 import { PageLoading } from '../../shared/ui/PageLoading';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeftRight,
   Copy,
@@ -35,6 +36,7 @@ export function RemoteTunnelsView({
   onHostUpdated,
   onAddHost,
   onImportSsh,
+  refreshKey,
   onRequestCreate,
 }: {
   hosts: RemoteHost[];
@@ -43,10 +45,12 @@ export function RemoteTunnelsView({
   onHostUpdated?: (host: RemoteHost) => void;
   onAddHost?: () => void;
   onImportSsh?: () => void;
+  refreshKey?: number;
   onRequestCreate?: () => void;
 }) {
-  const { items: tunnels, setItems: setTunnels, error: loadError, reload: loadTunnels } = useRemoteList(window.piApi.remoteTunnelsList, fixedHostId);
+  const { items: tunnels, setItems: setTunnels, error: loadError, reload: loadTunnels } = useRemoteList(window.piApi.remoteTunnelsList, fixedHostId, refreshKey);
   const [busyIds, setBusyIds] = useState<Set<string>>(() => new Set());
+  const topology = useRef<HTMLDivElement>(null);
   const [hoveredTunnelId, setHoveredTunnelId] = useState<string | null>(null);
   const [hoveredHostKey, setHoveredHostKey] = useState<string | null>(null);
   const [editorState, setEditorState] = useState<{ open: boolean; tunnel?: RemoteTunnel }>({ open: false });
@@ -174,10 +178,61 @@ export function RemoteTunnelsView({
     return [...map.values()];
   }, [tunnels]);
 
+  const previousRunning = useRef(new Map<string, boolean>());
+
+  // Map each connection to its actual pins. Groups grow with their port lists.
+  useLayoutEffect(() => {
+    const previous = previousRunning.current;
+    const next = new Map(tunnels?.map(item => [item.id, item.status === 'running']));
+    previousRunning.current = next;
+    const stage = topology.current;
+    if (!stage) return;
+    const sources = stage.querySelectorAll<HTMLElement>('.rh-topo-left .rh-topo-pin');
+    const targets = stage.querySelectorAll<HTMLElement>('.rh-topo-right .rh-topo-pin');
+    const wires = stage.querySelectorAll<SVGGElement>('.rh-topo-svg g');
+    const lookup = new Map(targetHostGroups.map((group, i) => [group.key, targets[i]]));
+    const draw = () => {
+      const bounds = stage.querySelector('.rh-topo-wires')!.getBoundingClientRect();
+      if (!bounds.height) return;
+      const center = (node: HTMLElement) => {
+        const box = node.getBoundingClientRect();
+        return (box.top + box.height / 2 - bounds.top) * 100 / bounds.height;
+      };
+      const ends = new Map([...lookup].map(([key, pin]) => [key, center(pin)]));
+      const starts = Array.from(sources, center);
+      wires.forEach((wire, i) => {
+        const y = ends.get(wire.dataset.target!);
+        for (const line of wire.children) {
+          line.setAttribute('d', `M 0 ${starts[i]} C 45 ${starts[i]}, 55 ${y}, 100 ${y}`);
+        }
+      });
+    };
+    const observer = new ResizeObserver(draw);
+    stage.querySelectorAll('.rh-topo-node, .rh-topo-wires').forEach(node => observer.observe(node));
+    draw();
+    if (previous.size && localMotionEnabled()) {
+      wires.forEach((wire, index) => {
+        const item = tunnels?.[index];
+        const path = wire.querySelector('path');
+        if (!path || !item || !next.get(item.id) || previous.get(item.id) !== false) return;
+        if (wire.getClientRects().length) {
+          // Non-scaling strokes use screen pixels. The curve is monotonic on both axes.
+          const bounds = path.getBoundingClientRect();
+          const length = bounds.width + bounds.height;
+          const drawLine = path.animate([{ strokeDasharray: '0 ' + length }, { strokeDasharray: length + ' ' + length }],
+            { duration: 240, easing: 'ease-out' });
+          const release = onMotionInterrupted(() => drawLine.cancel());
+          void drawLine.finished.then(release, release);
+        }
+      });
+    }
+    return () => observer.disconnect();
+  }, [targetHostGroups, tunnels]);
+
   if (tunnels === null) {
     if (loadError) return <div role="alert" className="remote-load-error">
       <span>{loadError}</span>
-      <button type="button" className="rh-cta-glass rh-cta-sm" onClick={() => void loadTunnels()}>重试</button>
+      <button type="button" className="secondary-button" onClick={() => void loadTunnels()}>重试</button>
     </div>;
     return compact ? <LoadingState variant="section">正在读取端口映射列表…</LoadingState>
       : <PageLoading onRetry={() => void loadTunnels()}>正在读取端口映射列表…</PageLoading>;
@@ -223,7 +278,7 @@ export function RemoteTunnelsView({
     return (
       <>
         <RemoteStageFrame
-          sectionLabel="端口映射 · SSH 本地隧道"
+          sectionLabel="端口映射"
           footLeft={
             <span className="rh-foot-note">
               <ShieldCheck aria-hidden="true" />
@@ -235,7 +290,7 @@ export function RemoteTunnelsView({
               {hosts.length > 0 ? `当前可用 ${hosts.length} 台远程主机` : '支持网页后台、数据库与内部 API 转发'}
             </span>
           }
-          scene="ports" title="借一条隧道，让远端服务近在手边"
+          scene="ports" title="从本机访问远端服务"
           create={hosts.length ? { label: '新建端口映射', run: handleCreate } : undefined}
           onAddHost={onAddHost} onImportSsh={onImportSsh}
         />
@@ -245,35 +300,21 @@ export function RemoteTunnelsView({
   }
 
   const erroredTunnels = tunnels.filter((t) => t.lastError && t.status !== 'running');
-  const topoViewHeight = Math.max(92, Math.max(tunnels.length, targetHostGroups.length) * 86);
-  const topoCurves = tunnels.map((tunnel, leftIdx) => {
+  const topoCurves = tunnels.map(tunnel => {
     const hostKey = tunnel.hostId || tunnel.hostName || tunnel.id;
-    const rightIdx = Math.max(0, targetHostGroups.findIndex((g) => g.key === hostKey));
-    const y1 = ((leftIdx + 0.5) / Math.max(1, tunnels.length)) * topoViewHeight;
-    const y2 = ((rightIdx + 0.5) / Math.max(1, targetHostGroups.length)) * topoViewHeight;
     const statusClass = tunnel.status === 'running' ? 'reachable' : tunnel.status === 'error' ? 'unreachable' : 'unknown';
     const highlighted = hoveredTunnelId === tunnel.id || hoveredHostKey === hostKey;
-    return {
-      id: tunnel.id,
-      hostKey,
-      y1,
-      y2,
-      statusClass,
-      running: tunnel.status === 'running',
-      highlighted,
-      path: `M 0 ${y1} C 82 ${y1}, 98 ${y2}, 180 ${y2}`,
-    };
+    return { id: tunnel.id, hostKey, statusClass, highlighted };
   });
 
   const pipelineListNode = (
-    <section className="rh-topo-frame" aria-label="端口映射节点拓扑流">
+    <section className="rh-topo-frame" aria-label="本机与远端的端口映射">
       <div className="rh-topo-head" aria-hidden="true">
-        <span>本机入口 · LOCALHOST ({tunnels.length})</span>
-        <span>SSH 加密隧道流{runningCount > 0 ? ` · ${runningCount} 条活跃` : ''}</span>
-        <span>远端目标 · REMOTE ({targetHostGroups.length})</span>
+        <span><Laptop aria-hidden="true" />本机入口 · {tunnels.length}</span>
+        <span><Server aria-hidden="true" />远端主机 · {targetHostGroups.length}</span>
       </div>
 
-      <div className="rh-topo-stage">
+      <div className="rh-topo-stage" ref={topology}>
         {/* Left Column: Compact Symmetric Local Entrypoint Nodes */}
         <div className="rh-topo-col rh-topo-left">
           {tunnels.map((tunnel) => {
@@ -341,14 +382,13 @@ export function RemoteTunnelsView({
                     title="点击复制本机访问地址"
                     onClick={() => copyLocalAddress(tunnel)}
                   >
-                    <Laptop aria-hidden="true" />
                     <code>{tunnel.localHost}:{displayLocalPort}</code>
                     <Copy className="rh-rail-copy" aria-hidden="true" />
                   </button>
 
                   <button
                     type="button"
-                    className={`rh-pill-btn${running ? ' is-live' : ''}`}
+                    className="rh-pill-btn"
                     disabled={busy}
                     onClick={() => { void (running ? stopTunnel(tunnel.id) : startTunnel(tunnel.id)); }}
                   >
@@ -357,6 +397,11 @@ export function RemoteTunnelsView({
                   </button>
                 </div>
 
+                <div className="rh-inline-target">
+                  <Server aria-hidden="true" />{tunnel.hostName || '远程主机'}
+                  <code>{tunnel.remoteHost}:{tunnel.remotePort}</code>
+                  {running && <span>{tunnel.activeConnections} 连接</span>}
+                </div>
                 <span className={`rh-topo-pin is-right is-${statusClass}`} aria-hidden="true" />
               </article>
             );
@@ -367,23 +412,15 @@ export function RemoteTunnelsView({
         <div className="rh-topo-wires" aria-hidden="true">
           <svg
             className="rh-topo-svg"
-            viewBox={`0 0 180 ${topoViewHeight}`}
+            viewBox="0 0 100 100"
             preserveAspectRatio="none"
           >
             {topoCurves.map((curve) => (
-              <g key={curve.id}>
+              <g key={curve.id} data-target={curve.hostKey}>
                 <path
-                  d={curve.path}
                   className={`rh-topo-curve is-${curve.statusClass}${curve.highlighted ? ' is-highlight' : ''}`}
                   vectorEffect="non-scaling-stroke"
                 />
-                {curve.running && (
-                  <path
-                    d={curve.path}
-                    className="rh-topo-curve-flow"
-                    vectorEffect="non-scaling-stroke"
-                  />
-                )}
               </g>
             ))}
           </svg>
@@ -412,7 +449,7 @@ export function RemoteTunnelsView({
                     <Server aria-hidden="true" />
                     <strong>{group.hostName}</strong>
                   </div>
-                  <span className={`rh-status-pill is-${groupStatus}`}>
+                  <span className="rh-topo-summary">
                     {anyLive
                       ? (totalConns > 0 ? `${totalConns} 连接` : '转发中')
                       : anyErr
@@ -565,23 +602,17 @@ export function RemoteTunnelsView({
         <RemoteWorkspaceShell
           title="端口映射"
           count={tunnels.length}
-          subtitle="将远程服务器内部网页、面板或数据库通过 SSH 安全映射至本机访问"
+          subtitle={`${runningCount} 条 SSH 隧道正在转发 · 仅监听本机回环地址，点击地址即可复制。`}
           actions={
             <button
               type="button"
-              className="rh-cta-primary rh-cta-sm"
+              className="primary-button"
               disabled={hosts.length === 0}
               onClick={handleCreate}
             >
               <Plus aria-hidden="true" />
               <span>新建映射</span>
             </button>
-          }
-          footer={
-            <>
-              <span>共 {tunnels.length} 条映射 · {runningCount} 条运行中</span>
-              <span>点击左侧本机地址即可一键复制</span>
-            </>
           }
         >
           {pipelineListNode}
@@ -608,16 +639,7 @@ export function RemoteTunnelsView({
       {tunnels.length === 0 ? (
         <SettingsEmptyState
           variant="inline" scene="ports"
-          title="借一条隧道，让远端服务近在手边"
-          actions={hosts.length > 0 ? (
-            <button
-              type="button"
-              className="settings-save"
-              onClick={handleCreate}
-            >
-              <Plus aria-hidden="true" />新建映射
-            </button>
-          ) : undefined}
+          title="暂无端口映射"
         />
       ) : compactListNode}
 

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { KeyRound, ShieldCheck, ShieldX, X } from 'lucide-react';
+import { KeyRound, ShieldCheck, ShieldX } from 'lucide-react';
 import type {
   ExtensionPublisherTrustKey,
   ExtensionPublisherTrustSnapshot,
@@ -64,16 +64,10 @@ export function PublisherTrustSettings() {
   if (!snapshot || publishers.length === 0) return null;
 
   return <>
-    <button type="button" className="extension-library-tool" aria-haspopup="dialog"
-      onClick={() => setOpen(true)}><KeyRound aria-hidden="true" />发布者公钥</button>
-    {open && <DetailDialog side label="发布者公钥" className="publisher-trust-dialog" onClose={() => setOpen(false)}>{(close, tools) => <>
-      <header className="detail-header">
-        <div className="detail-heading"><div>
-          <h2>发布者公钥</h2>
-          <p>共 {publishers.length} 个发布者。Ed25519 公钥用于确认签名者身份。</p>
-        </div></div>
-        {tools}<button type="button" className="icon-button" aria-label="关闭发布者公钥" onClick={close}><X /></button>
-      </header>
+    <button type="button" className="extension-library-tool" title="发布者公钥" aria-label="发布者公钥" aria-haspopup="dialog"
+      onClick={() => setOpen(true)}><KeyRound aria-hidden="true" /><span>发布者公钥</span></button>
+    {open && <DetailDialog side layout="form" closeLabel="关闭发布者公钥" label="发布者公钥" className="publisher-trust-dialog" onClose={() => setOpen(false)}>
+      <div className="panel-meta">共 {publishers.length} 个发布者。Ed25519 公钥用于确认签名者身份。</div>
       <div className="detail-body publisher-trust-list">
         {publishers.map((publisher) => <SettingsResourceCard className="publisher-trust-publisher" key={publisher.publisher}>
           <header>
@@ -101,7 +95,7 @@ export function PublisherTrustSettings() {
           </div>)}
         </SettingsResourceCard>)}
       </div>
-    </>}</DetailDialog>}
+    </DetailDialog>}
 
     {pending && <SettingsDialog
       title="撤销发布者公钥？"

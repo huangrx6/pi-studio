@@ -450,7 +450,7 @@ function ContentBlocks({
         return <div className={`extension-progress is-${block.tone || 'accent'}`} key={index}>
           <div><strong>{block.label}</strong>{block.detail && <span>{block.detail}</span>}</div>
           <div className="extension-progress-track" role="progressbar" aria-label={block.label} aria-valuemin={0} aria-valuemax={max} aria-valuenow={block.value}>
-            <i style={{ width: `${percent}%` }} />
+            <i style={{ transform: `scaleX(${percent / 100})` }} />
           </div>
         </div>;
       }

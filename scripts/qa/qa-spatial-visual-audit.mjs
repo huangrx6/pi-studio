@@ -5,6 +5,7 @@ import { seedSpatialPages } from './fixtures/spatial-pages.mjs';
  */
 import { recordSpatialMotion } from './spatial-motion.mjs';
 import assert from 'node:assert/strict';
+import { checkPanelEdges } from './fixtures/panel-edges.mjs';
 import { copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
 import os from 'node:os';
@@ -467,37 +468,27 @@ try {
   assert.equal(await page.locator('.decision-sticky-note').count(), 1);
   await shot('14-inspector');
   const inspector = page.locator('.pi-side-drawer[aria-label="线程检查器"]');
-  assert.ok(await stageWidth() < widthBeforeInspector, 'the dock reserves space for the inspector');
-  await inspector.getByRole('button', { name: '悬浮显示' }).click();
-  await dragPanel('.studio-panel-frame[data-floating]', '.spatial-split', -40);
-  assert.equal(await stageWidth(), widthBeforeInspector, 'floating panels leave the board size unchanged');
-  await inspector.getByRole('button', { name: '固定到右侧' }).click();
+  await inspector.waitFor();
+  const splitWidth = await stageWidth();
+  assert.ok(splitWidth < widthBeforeInspector);
+  await dragPanel('.studio-panel-frame[data-mode="split"]', '.spatial-split', -40);
+  assert.ok(await stageWidth() < splitWidth);
   await page.getByRole('separator', {name:'调整详情宽度'}).press('Escape');
   await inspector.waitFor({state:'hidden'});
   await page.getByRole('button', { name: '项目文件', exact:true }).click();
   await page.getByRole('treeitem').filter({ hasText:'README.md' }).waitFor();
   await shot('14b-files');
   const filePane = page.locator('.spatial-files');
-  const seam = await filePane.evaluate(el => {
-    const main = el.parentElement.querySelector('.spatial-body');
-    const canvas = main.getBoundingClientRect(), files = el.getBoundingClientRect();
-    return {
-      gap: files.left - canvas.right, top: files.top - canvas.top, bottom: files.bottom - canvas.bottom,
-      canvasCorner: getComputedStyle(main).borderTopRightRadius, paneCorner: getComputedStyle(el).borderTopLeftRadius,
-    };
-  });
-  assert.deepEqual(seam, { gap: 0, top: 0, bottom: 0, canvasCorner: '0px', paneCorner: '0px' },
-    'Docked files and canvas should share one continuous outline');
+  await checkPanelEdges(filePane, false);
   await page.getByRole('treeitem').filter({ hasText:'README.md' }).click();
   await page.waitForTimeout(650);
   await shot('14c-preview');
   const filesWidth = (await filePane.boundingBox()).width;
-  await page.getByLabel('放大项目文件').click();
+  await filePane.getByRole('button', { name: '放大面板' }).click();
   await shot('14d-max-files');
   assert.equal(await page.locator('.spatial-files header').count(), 1);
   assert.equal(await page.locator('.spatial-files header .file-preview-identity strong').innerText(), 'README.md');
-  assert.equal((await filePane.boundingBox()).width, (await page.locator('.spatial-workspace').boundingBox()).width);
-  assert.notEqual(await filePane.evaluate(el => getComputedStyle(el).borderTopLeftRadius), '0px');
+  await checkPanelEdges(filePane, true);
   await escape();
   assert.equal((await filePane.boundingBox()).width, filesWidth);
   await page.getByRole('button', { name:'返回文件树' }).click();
@@ -505,7 +496,7 @@ try {
   const image = page.locator('.fv-image-canvas');
   await image.waitFor();
   const small = await image.boundingBox();
-  await page.getByLabel('放大项目文件').click();
+  await filePane.getByRole('button', { name: '放大面板' }).click();
   await shot('14e-image');
   assert.ok((await image.boundingBox()).width > small.width);
   await page.getByLabel('顺时针旋转 90 度').click();

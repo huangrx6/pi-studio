@@ -48,10 +48,7 @@ export function GeneralSettings({
   return <div className="settings-preference-page general-settings-page">
     <SettingsPageHeader
       className="general-page-header"
-      iconPosition="end"
-      iconName="general"
       title="通用"
-      meta="对话展示、自动命名与桌面驻留。"
     />
     <div className="settings-preference-groups general-settings">
       <PreferenceGroup title="对话展示" summary={`${stepDisplay}步骤 · 进展默认${inspectorDefaultLabel} · ${preferences.showCodeView ? '显示代码视图' : '隐藏代码视图'}`} defaultOpen>
@@ -75,7 +72,7 @@ export function GeneralSettings({
             ]}
           />
         </SettingRow>
-        <SettingRow label="会话进展浮卡" description="打开会话时右上角进展浮卡的默认状态">
+        <SettingRow label="会话进展浮卡">
           <SegmentedOptions
             label="会话进展浮卡默认状态"
             value={preferences.inspectorDefaultMode}
@@ -105,7 +102,7 @@ export function GeneralSettings({
         summary={`${toastPositionLabel}提示 · ${menuBar.available ? `${trayLabel}${menuBar.enabled ? '已开启' : '已关闭'}` : '托盘不可用'}`}
         defaultOpen
       >
-        <SettingRow label="消息提示位置" description="错误、保存与状态通知在窗口中的停靠方向">
+        <SettingRow label="消息提示位置">
           <SegmentedOptions
             label="消息提示位置"
             value={preferences.toastPosition}
@@ -115,7 +112,7 @@ export function GeneralSettings({
         </SettingRow>
         <SettingRow
           label={trayLabel}
-          description={windows ? '开启后，关闭主窗口会收起到托盘，后台任务可继续运行。' : '在菜单栏显示 Weave 图标，便于快速回到会话。'}
+          description={windows ? '开启后，关闭主窗口会收起到托盘，后台任务可继续运行。' : undefined}
         >
           <button
             type="button"

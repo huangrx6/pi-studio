@@ -74,7 +74,7 @@ export function TeamOpsStrip({
             <div className="tm-ops-meter" aria-hidden="true">
               <div
                 className="tm-ops-meter-fill"
-                style={{ width: `${Math.max(0, Math.min(100, metric.progress))}%` }}
+                style={{ transform: `scaleX(${Math.max(0, Math.min(100, metric.progress)) / 100})` }}
               />
             </div>
           )}

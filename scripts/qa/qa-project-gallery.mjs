@@ -25,10 +25,6 @@ const open = async () => {
   await page.locator('.launch-screen').waitFor({ state: 'hidden' });
   await page.evaluate(() => {
     Object.assign(document.documentElement.dataset, { theme: 'dark', reducedMotion: 'false' });
-    window.coverZoom = false;
-    document.addEventListener('animationstart', e => {
-      if (e.pseudoElement.includes('group(project-art)')) window.coverZoom = true;
-    });
   });
   await page.locator('.spatial-folder-open').first().click();
   await launch.waitFor();
@@ -58,14 +54,21 @@ try {
   await shot('single');
   const single = await cards.first().boundingBox();
   const bar = await launch.boundingBox();
-  assert.ok(single.width <= 500 && Math.abs(single.width - bar.width) < 1 && Math.abs(single.x - bar.x) < 1);
-  const back = await button('返回项目空间').boundingBox();
-  const cover = await page.locator('.gallery-heading .project-cover').boundingBox();
-  assert.ok(back.width <= 20 && back.height <= 24 && cover.x - back.x - back.width <= 3);
-  await button('展开任务输入框').click();
+  const home = page.getByRole('navigation', { name: '空间导航' }).getByRole('button', { name: '返回项目空间' });
+  const cover = page.locator('.gallery-identity > img');
+  assert.ok(Math.abs((await cover.boundingBox()).x - bar.x) < 1);
+  await page.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
+  await home.hover();
+  await shot('single-back-hover');
+  assert.deepEqual(await cards.first().boundingBox(), single);
+  await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
+  assert.ok(single.width <= 500 && Math.abs(single.x - bar.x) < 1);
+  assert.equal(await cards.first().locator('.gallery-caption strong').innerText(), '空间切换动效');
+  await button('新建画板').click();
   await shot('single-expanded');
   await page.keyboard.press('Escape');
-  await button('返回项目空间').click();
+  await home.focus();
+  await page.keyboard.press('Enter');
   await page.locator('.spatial-folder-open').first().waitFor();
   add(2, '密钥迁移校验', '等待确认密钥引用', 'needs_you', 'awaiting_answer', 22);
   add(3, '画板缩略图', '分支预览已就绪', 'ready', 'ready_for_review', 65);
@@ -73,22 +76,43 @@ try {
   await open();
   await cards.first().waitFor();
   await shot('gallery');
+  await page.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
+  await shot('gallery-light');
+  const mode = button('执行方式');
+  async function checkModeMenu(expanded) {
+    for (const theme of ['light', 'dark']) {
+      await page.evaluate(theme => { document.documentElement.dataset.theme = theme; }, theme);
+      await mode.click();
+      const list = page.getByRole('listbox', { name: '执行方式' });
+      await list.waitFor();
+      assert.ok((await list.boundingBox()).width > (await mode.boundingBox()).width);
+      await page.mouse.move(2, 2);
+      await shot((expanded ? 'expanded-mode-' : 'launch-mode-') + theme);
+      assert.equal(await launch.getAttribute('data-expanded'), String(expanded));
+      assert.ok(await list.locator('.pi-select-option-text').evaluateAll(nodes =>
+        nodes.length === 4 && nodes.every(el => el.scrollWidth <= el.clientWidth + 1)));
+      await page.keyboard.press('ArrowDown');
+      await page.keyboard.press('Escape');
+      await list.waitFor({ state: 'hidden' });
+      assert.ok(await mode.evaluate(el => el === document.activeElement));
+    }
+  }
+  await checkModeMenu(false);
   console.log('Board title, summary and status', await cards.first().locator('.gallery-caption').evaluate(el =>
     Array.from(el.children, item => [getComputedStyle(item).fontSize, getComputedStyle(item).fontWeight])));
   assert.equal(await cards.count(), 4);
-  assert.ok(await page.evaluate(() => window.coverZoom));
   const checkLayout = async () => {
     const first = await cards.first().boundingBox();
     const last = await cards.last().boundingBox();
     const composer = await launch.boundingBox();
-    assert.equal(await button('切换空间').count(), 0);
-    const toolbar = await page.locator('.gallery-toolbar').boundingBox();
+    assert.equal(await page.locator('.studio-sidebar[data-rail=projects]').count(), 1);
+    const toolbar = await page.locator('.gallery-header').boundingBox();
     for (const key of ['x', 'width']) assert.ok(Math.abs(toolbar[key] - composer[key]) < 1, key);
-    assert.ok(toolbar.height <= 32 && composer.height === 48);
-    console.log('Top bars', toolbar.width, toolbar.height, 'Card ratio', first.width / first.height);
-    assert.ok(toolbar.width <= 820 && toolbar.y + toolbar.height < composer.y);
+    assert.equal(composer.height, 48);
+    assert.ok(toolbar.y + toolbar.height < composer.y);
     assert.ok(composer.y + composer.height < first.y);
-    assert.ok(Math.abs(first.width / first.height - 16 / 9) < 0.02);
+    assert.ok(first.height < first.width && Math.abs(first.x - composer.x) < 1);
+    assert.ok(await cards.evaluateAll(items => items.every(el => el.scrollWidth <= el.clientWidth + 1)));
     assert.ok(last.y + last.height < await page.locator('.gallery-scroll').evaluate(el => el.getBoundingClientRect().bottom));
     assert.ok(await page.locator('.project-gallery header').evaluate(el => el.scrollWidth <= el.clientWidth));
   };
@@ -97,10 +121,12 @@ try {
   await shot('laptop');
   await checkLayout();
   await resize(1585, 992);
-  await button('展开任务输入框').click();
+  await button('新建画板').click();
   await page.locator('.spatial-quick-launch[data-expanded=true]').waitFor();
   await shot('expanded');
-  assert.equal((await launch.boundingBox()).width, 820);
+  await checkModeMenu(true);
+  await launch.locator('.composer-editor').click();
+  assert.equal((await launch.boundingBox()).width, (await page.locator('.gallery-header').boundingBox()).width);
   await page.keyboard.insertText('@');
   const picker = page.locator('.spatial-quick-launch .composer-picker');
   await picker.waitFor();
@@ -120,6 +146,11 @@ try {
   await search.fill('曲线');
   assert.equal(await cards.count(), 1);
   await search.fill('missing');
+  await page.locator('.spatial-filter-empty img').evaluate(img => img.decode());
+  await shot('search-empty');
+  await page.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
+  await shot('search-empty-light');
+  await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
   await button('显示全部').click();
   await button('筛选画板状态').click();
   await page.getByRole('option', { name: /待处理/ }).click();
@@ -153,6 +184,8 @@ try {
   assert.ok(await workers.evaluate(el => el.offsetHeight <= el.parentElement.clientHeight));
   await resize(600, 480);
   await shot('small');
+  assert.ok((await home.boundingBox()).x + (await home.boundingBox()).width <=
+    (await page.locator('.spatial-projects-switch').boundingBox()).x);
   const before = await launch.boundingBox();
   await cards.last().scrollIntoViewIfNeeded();
   assert.ok(await page.locator('.gallery-scroll').evaluate(el => el.scrollTop > 0));
@@ -162,7 +195,7 @@ try {
   assert.ok(await page.locator('.gallery-scroll').evaluate(el => el.clientHeight > 100 && el.scrollWidth <= el.clientWidth));
   assert.ok(await launch.evaluate(el => el.scrollWidth <= el.clientWidth));
   await cards.last().scrollIntoViewIfNeeded();
-  await cards.last().locator('.spatial-board-open').click({ position: { x: 25, y: 128 } });
+  await cards.last().locator('.spatial-board-open').click();
   await page.locator('.spatial-workspace[data-page=board]').waitFor();
   assert.deepEqual(errors, []);
   console.log('Project gallery passed');

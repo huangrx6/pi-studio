@@ -123,9 +123,8 @@ export function ArchivedConversationsSettings({ workspaces, onRestore, onDelete,
   }
 
   return <div className="settings-preference-page archived-conversations-settings" ref={rootRef} tabIndex={-1} aria-label="归档会话">
-    <SettingsPageHeader title="归档会话" iconPosition="end" iconName="archives" meta="按项目查找、恢复或永久删除已归档的会话。" />
-    <div className="settings-preference-groups">
-      {total > 0 && <div className="archive-search-row">
+    <SettingsPageHeader title="归档会话"
+      actions={total > 0 && (
         <div className="archive-search" role="search" aria-label="搜索归档会话">
           <Search aria-hidden="true" />
           <input ref={searchRef} type="search" aria-label="搜索归档会话" placeholder="搜索已归档的会话" value={query}
@@ -136,6 +135,10 @@ export function ArchivedConversationsSettings({ workspaces, onRestore, onDelete,
             }} />
           {query && <button type="button" className="icon-button" aria-label="清除搜索" onClick={clearSearch}><X aria-hidden="true" /></button>}
         </div>
+      )}
+    />
+    <div className="settings-preference-groups">
+      {total > 0 && <div className="archive-search-row">
         <Select value={pins} options={pinOptions} label="按置顶状态筛选" leadingIcon={<ListFilter />}
           onChange={value => setPins(value as PinFilter)} />
         <Select value={selectedProject} options={projects} label="按项目筛选" leadingIcon={<FolderClosed />} onChange={setProject} />
@@ -143,18 +146,25 @@ export function ArchivedConversationsSettings({ workspaces, onRestore, onDelete,
       </div>}
       {total === 0
         ? <SettingsEmptyState
-            className="archive-empty settings-preference-card"
+            className="settings-preference-card"
+            variant="panel"
             heading="h2"
-            title="归档的会话会保留在这里，可随时恢复。"
+            title="还没有归档会话"
+            description="归档的会话会保留在这里，可随时恢复。"
             scene="archives"
           />
         : groups.length === 0
         ? <SettingsEmptyState
-            className="archive-empty settings-preference-card"
+            className="settings-preference-card"
+            variant="panel"
             heading="h2"
             role="status"
             title="暂无匹配的归档会话"
-            description="可调整上方搜索或筛选条件。"
+            actions={<button type="button" className="settings-outline" onClick={() => {
+              setPins('all');
+              setProject('all');
+              clearSearch();
+            }}>清除全部筛选</button>}
             scene="search"
           />
         : groups.map(workspace => {

@@ -33,7 +33,7 @@ import {
   readCustomCoverFile,
   removeManagedHostCover,
   setHostCover,
-  useHostCoverPresets,
+  HOST_COVER_PRESETS,
   type HostCoverChoice,
 } from './host-covers';
 
@@ -93,7 +93,6 @@ export function RemoteHostEditor({
   onClose: () => void;
   onSaved: (saved: RemoteHost, probeAfterSave: boolean) => void;
 }) {
-  const hostCoverPresets = useHostCoverPresets();
   const agentSupported = isAgentAuthSupported(platform);
   const initialAuth: RemoteHostAuthMethod = host?.authMethod
     || (agentSupported ? 'agent' : 'password');
@@ -493,19 +492,19 @@ export function RemoteHostEditor({
         </section>
 
         <section className="remote-form-section">
-          <details className="remote-advanced-disclosure">
+          <details open className="remote-advanced-disclosure">
             <summary>
               <ChevronDown aria-hidden="true" />
               <span>外观 · 卡片封面</span>
               <small>
                 {coverChoice.kind === 'custom'
                   ? '自定义封面'
-                  : (hostCoverPresets.find((preset) => preset.id === coverChoice.id)?.label || '算力棱柱')}
+                  : (HOST_COVER_PRESETS.find((preset) => preset.id === coverChoice.id)?.label || HOST_COVER_PRESETS[0].label)}
               </small>
             </summary>
             <div className="remote-advanced-body">
               <div className="rh-cover-picker" role="radiogroup" aria-label="选择主机卡片封面">
-                {hostCoverPresets.map((preset) => {
+                {HOST_COVER_PRESETS.map((preset) => {
                   const selected = coverChoice.kind === 'preset' && coverChoice.id === preset.id;
                   return (
                     <button
@@ -517,9 +516,8 @@ export function RemoteHostEditor({
                       onClick={() => setCoverChoice({ kind: 'preset', id: preset.id })}
                     >
                       <span className="rh-cover-thumb">
-                        <img src={preset.dark} alt="" className="rh-cover-thumb-img is-dark-art" />
-                        <img src={preset.light} alt="" className="rh-cover-thumb-img is-light-art" />
-                        {selected && (
+                        <img src={preset.src} alt="" className="rh-cover-thumb-img" />
+                      {selected && (
                           <span className="rh-cover-check" aria-hidden="true">
                             <Check />
                           </span>

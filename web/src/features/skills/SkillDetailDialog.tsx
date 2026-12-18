@@ -1,6 +1,7 @@
+import { changePanelSelection } from '../../shared/lib/studio-transition';
 import { PathLabel } from '../../shared/files/PathLabel';
 import { useEffect, useRef, useState } from 'react';
-import { Check, ChevronDown, ChevronLeft, ChevronRight, Copy, FileText, Folder, FolderOpen, PanelLeftClose, PanelLeftOpen, RotateCw, X } from 'lucide-react';
+import { Check, ChevronDown, ChevronLeft, ChevronRight, Copy, FileText, Folder, FolderOpen, PanelLeftClose, PanelLeftOpen, RotateCw } from 'lucide-react';
 import { LoadingState } from '../../shared/ui/LoadingState';
 import { DetailDialog } from '../../shared/ui/DetailDialog';
 import { SettingsToast } from '../../shared/settings/SettingsToast';
@@ -14,7 +15,7 @@ import './styles/skill-detail.css';
 
 type Skill = Awaited<ReturnType<Window['piApi']['settings']>>['skills'][number];
 
-export function SkillDetailDialog({ skill, busy, error, refreshing = false, onRefresh, onClose, onTrust }: {
+type Props = {
   skill: Skill;
   busy: boolean;
   error: string | null;
@@ -22,7 +23,18 @@ export function SkillDetailDialog({ skill, busy, error, refreshing = false, onRe
   onRefresh?: () => void;
   onClose: () => void;
   onTrust: (skill: Skill, trusted: boolean) => void;
-}) {
+};
+
+export function SkillDetailDialog(props: Props) {
+  const { skill, onClose } = props;
+  const identity = JSON.stringify([skill.path, skill.baseDir]);
+  return <DetailDialog side layout="list" icon={FileText} title={skill.name} closeLabel="关闭技能详情"
+    itemKey={identity} label="技能详情" className="skill-detail-dialog" onClose={onClose}>
+    <SkillDetailContent key={identity} {...props} />
+  </DetailDialog>;
+}
+
+function SkillDetailContent({ skill, busy, error, refreshing = false, onRefresh, onTrust }: Props) {
   const baseDir = skill.baseDir || skill.path.slice(0, skill.path.lastIndexOf('/')) || '/';
   const [state, setState] = useState(emptySkillDetailState);
   const [filesExpanded, setFilesExpanded] = useState(false);
@@ -59,28 +71,18 @@ export function SkillDetailDialog({ skill, busy, error, refreshing = false, onRe
   );
   const canHideTree = showFileTree && Boolean(state.filePath) && !state.treeError;
   const treeAction = hideTree ? '显示技能目录' : '隐藏技能目录';
-  return <DetailDialog side expandWidth="wide" itemKey={skill.path} label="技能详情" className="skill-detail-dialog" onClose={onClose}>
-    {(close, tools) => <>
-    <header className="detail-header skill-detail-topbar">
-      <div className="skill-detail-topbar-meta">
-        <FileText aria-hidden="true" />
-        <h2 title={skill.name}>{skill.name}</h2>
-      </div>
-      <div className="skill-detail-window-controls">
-        <span className={`skill-detail-status-pill ${skill.available ? 'is-on' : 'is-warn'}`}>
-          <StatusGlyph state={skill.available ? 'on' : 'attention'} />
-          <span>{status.label}</span>
-        </span>
-        <span className="skill-detail-scope-tag">{scopeLabel}</span>
-        {canHideTree && <button type="button" className="icon-button skill-tree-visibility"
-          title={treeAction} aria-label={treeAction} aria-expanded={!hideTree} onClick={() => setHideTree(value => !value)}>
-          {hideTree ? <PanelLeftOpen /> : <PanelLeftClose />}
-        </button>}
-        {tools}
-        <button type="button" className="icon-button" aria-label="关闭技能详情" onClick={close}><X /></button>
-      </div>
-    </header>
+  const treeToggle = canHideTree && <button type="button" className="icon-button skill-tree-visibility"
+    title={treeAction} aria-label={treeAction} aria-expanded={!hideTree} onClick={() => changePanelSelection(hideTree, !hideTree, setHideTree)}>
+    {hideTree ? <PanelLeftOpen /> : <PanelLeftClose />}
+  </button>;
+  return <>
     <div className="skill-detail-hero">
+      <div className="skill-summary-row">
+        <span className={`skill-detail-status-pill ${skill.available ? 'is-on' : 'is-warn'}`}>
+          <StatusGlyph state={skill.available ? 'on' : 'attention'} />{status.label}
+        </span>
+        <span>{scopeLabel}</span>
+      </div>
       {skill.description && <p className="skill-detail-desc" title={skill.description}>{skill.description}</p>}
       <div className="skill-detail-path-line" aria-label="文件位置">
         <FolderOpen aria-hidden="true" />
@@ -89,19 +91,19 @@ export function SkillDetailDialog({ skill, busy, error, refreshing = false, onRe
           type="button"
           className={`skill-detail-copy ${copied ? 'is-copied' : ''}`}
           aria-label={copied ? '已复制技能路径' : '复制技能路径'}
-          title={skill.path}
+          title={copied ? '已复制' : '复制路径'}
           onClick={() => void copyPath()}
         >
           {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
-          <span>{copied ? '已复制' : '复制路径'}</span>
+
         </button>
       </div>
     </div>
     {error && <SettingsToast tone="error" message={error}>{onRefresh && <button type="button" className="settings-outline" disabled={refreshing} onClick={onRefresh}>{refreshing ? '正在刷新…' : '刷新技能状态'}</button>}</SettingsToast>}
-    <div data-panel-workspace data-hide-tree={canHideTree && hideTree || undefined} className={`skill-detail-body${showFileTree ? '' : ' is-single-file'}`}>
+    <div data-hide-tree={canHideTree && hideTree && !state.fileError || undefined} data-panel-content="" className={`skill-detail-body panel-block is-flush${showFileTree ? '' : ' is-single-file'}`}>
       {showFileTree && <aside className="skill-file-tree" aria-label="技能目录">
         {state.filePath && !state.treeError && <button type="button" className="skill-files-toggle"
-          aria-expanded={showFiles} onClick={() => setFilesExpanded(!filesExpanded)}>
+          aria-expanded={showFiles} onClick={() => changePanelSelection(filesExpanded, !filesExpanded, setFilesExpanded)}>
           <Folder aria-hidden="true" />技能文件
           {showFiles ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
         </button>}
@@ -127,7 +129,7 @@ export function SkillDetailDialog({ skill, busy, error, refreshing = false, onRe
       <section className="skill-file-preview" aria-label="技能文件预览">
         {state.externalError && <div className="skill-detail-read-error" role="alert">{state.externalError}</div>}
         {state.fileError ? <div className="skill-detail-read-error" role="alert"><p>{state.fileError}</p><button type="button" className="text-button" onClick={() => void resource.current?.retryFile()}>重试读取技能文件</button></div>
-          : <DeferredFilePreview file={state.file} loading={state.fileBusy} emptyTitle="选择一个文件"
+          : <DeferredFilePreview toolbarStart={treeToggle} file={state.file} loading={state.fileBusy} emptyTitle="选择一个文件"
             markdownPreview={state.filePath === 'SKILL.md' ? skillInstructions : undefined}
             onOpenExternal={file => void resource.current?.openExternal(file)} />}
       </section>
@@ -137,6 +139,5 @@ export function SkillDetailDialog({ skill, busy, error, refreshing = false, onRe
         {skill.trusted ? '撤销信任' : skill.trustChanged ? '重新信任' : '信任技能'}
       </button>
     </footer>}
-    </>}
-  </DetailDialog>;
+  </>;
 }

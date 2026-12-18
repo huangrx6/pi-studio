@@ -1,15 +1,6 @@
 .browser-settings { font: var(--font-body); }
 
 /* Sleek Browser Command Bar */
-.browser-command-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: var(--space-3) var(--space-4);
-  padding: var(--space-3) var(--space-5);
-  border-color: var(--border);
-}
 .browser-command-lead {
   display: inline-flex;
   align-items: center;
@@ -26,10 +17,6 @@
 .browser-live-dot.is-on {
   background: var(--success);
 }
-.browser-command-lead strong {
-  color: var(--text);
-  font: var(--weight-semibold) var(--text-label)/var(--leading-tight) var(--font);
-}
 .browser-command-lead span:last-child {
   color: var(--muted);
   font-size: var(--text-caption);
@@ -38,52 +25,10 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: var(--space-1);
-}
-.browser-command-actions > button {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-}
-.browser-command-actions > button svg {
-  width: var(--icon-sm);
-  height: var(--icon-sm);
-  flex: none;
-}
-.browser-ghost-btn {
-  min-height: var(--control-sm);
-  padding: 0 var(--space-2);
-  border: 1px solid transparent;
-  border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--muted);
-  font-size: var(--text-label);
-  font-weight: var(--weight-medium);
-  cursor: pointer;
-  transition: background-color var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast);
-}
-.browser-ghost-btn:hover:not(:disabled) {
-  border-color: var(--divider);
-  background: var(--surface-hover);
-  color: var(--text);
-}
-.browser-ghost-btn.is-danger:hover:not(:disabled) {
-  border-color: var(--error-border);
-  background: var(--error-soft);
-  color: var(--error);
-}
-.browser-ghost-btn:disabled {
-  color: var(--disabled-text);
-  cursor: not-allowed;
-}
-.browser-command-actions > .settings-save {
-  margin-inline-start: var(--space-1);
+  gap: var(--space-2);
 }
 
 /* Inline inputs, compact selects, nested sub-rows, danger pills, profiles & media permissions */
-.browser-inline-input-control {
-  min-width: min(280px, 100%);
-}
 .browser-inline-form {
   display: flex;
   align-items: center;
@@ -92,11 +37,9 @@
 }
 .browser-inline-input {
   flex: 1 1 auto;
-  min-width: 160px;
+  min-width: 0;
 }
-.browser-compact-select {
-  min-width: 152px;
-}
+.browser-settings .preference-field-control :is(.pi-select, .pi-select-trigger) { width: 100%; }
 .browser-nested-row {
   margin: 0 0 var(--space-3);
   padding: 0 var(--space-4);
@@ -109,6 +52,8 @@
 }
 .browser-group-header-actions {
   display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
   gap: var(--space-2);
 }
@@ -163,39 +108,25 @@
 }
 
 /* Profiles & Cookies */
-.browser-profile-list {
-  display: grid;
-  gap: var(--space-2);
-  padding-block: var(--space-3);
-  border-top: 1px solid var(--divider);
-}
 .browser-profile-card {
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: var(--space-2) var(--space-3);
-  padding: var(--space-3);
-  border: 1px solid var(--divider);
-  border-radius: var(--radius-control);
-  background: var(--settings-page-bg);
-  transition: border-color var(--transition-fast), background-color var(--transition-fast);
-}
-.browser-profile-card.is-current {
-  border-color: var(--accent-soft-border);
+  padding-block: var(--settings-row-padding);
+  border-top: 1px solid var(--divider);
 }
 .browser-profile-copy {
-  display: grid;
-  gap: 3px;
   min-width: 0;
   flex: 1 1 180px;
-}
-.browser-profile-title-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
 }
-.browser-profile-title-row strong {
+.browser-profile-copy strong {
+  overflow-wrap: anywhere;
   color: var(--text);
   font: var(--font-label);
 }
@@ -230,39 +161,25 @@
 .browser-profile-actions {
   display: inline-flex;
   align-items: center;
+  justify-content: flex-end;
   flex-wrap: wrap;
+  margin-inline-start: auto;
   gap: var(--space-2);
 }
+.browser-profile-actions > button,
+.browser-settings .preference-group-actions .settings-outline {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  font: var(--font-label);
+  white-space: nowrap;
+}
 
-/* Media Permissions 2-column grid */
 .browser-media-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-2);
-  padding-block: var(--space-2) var(--space-3);
-}
-.browser-media-tile {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  padding: var(--space-3);
-  border: 1px solid var(--divider);
-  border-radius: var(--radius-control);
-  background: var(--settings-page-bg);
-}
-.browser-media-tile > div {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-}
-.browser-media-tile strong {
-  color: var(--text);
-  font: var(--font-label);
-}
-.browser-media-tile small {
-  color: var(--muted);
-  font-size: var(--text-caption);
+  column-gap: var(--space-7);
 }
 
 /* Password & Contact Vault Cards + Pagination */
@@ -493,34 +410,6 @@
   font-size: var(--text-caption);
   font-variant-numeric: tabular-nums;
 }
-.browser-vault-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-1);
-  padding: var(--space-6) var(--space-4);
-  border: 1px dashed var(--border);
-  border-radius: var(--radius-control);
-  background: var(--settings-page-bg);
-  text-align: center;
-}
-.browser-vault-empty svg {
-  width: var(--icon-lg);
-  height: var(--icon-lg);
-  color: var(--faint);
-  margin-bottom: var(--space-1);
-}
-.browser-vault-empty strong {
-  color: var(--text);
-  font: var(--font-label);
-}
-.browser-vault-empty p {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--text-caption);
-}
-
 /* Extensions Store & Local Chrome Scan */
 .browser-extension-install-bar {
   display: grid;
@@ -701,8 +590,7 @@
 
 .browser-settings-policy-head h3 { margin: 0; font: var(--font-label); }
 .browser-settings-policy-head p,
-.browser-settings-help,
-.browser-settings-empty {
+.browser-settings-help {
   margin: 0;
   color: var(--muted);
   font: var(--font-description);
@@ -869,7 +757,6 @@
   gap: var(--space-2) var(--space-3);
   padding: var(--space-3) var(--space-5);
   border-bottom: 1px solid var(--divider);
-  background: var(--settings-page-bg);
   flex: none;
 }
 .browser-library-search {
@@ -894,7 +781,6 @@
   padding-inline: calc(var(--space-5) + var(--icon-sm)) var(--space-3);
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
-  background: var(--surface);
   color: var(--text);
   font: var(--font-label);
 }
@@ -905,33 +791,21 @@
 .browser-library-actions {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-1);
+  gap: var(--space-2);
   flex: none;
 }
 .browser-library-actions > button {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
   height: var(--settings-control-height);
-  min-height: var(--settings-control-height);
-}
-.browser-library-actions > button svg {
-  width: var(--icon-sm);
-  height: var(--icon-sm);
-  flex: none;
 }
 .browser-library-body {
   padding: 0;
   overflow-y: auto;
   min-height: 0;
 }
-.browser-library-empty {
-  margin: 0;
-  padding: var(--space-8) var(--space-5);
-  color: var(--muted);
-  font: var(--font-description);
-  text-align: center;
+.browser-library-body > .empty-state-panel {
+  min-height: 100%;
 }
+
 .browser-library-list {
   margin: 0;
   padding: 0;
@@ -1018,15 +892,14 @@
   border-top: 1px solid var(--divider);
 }
 
-.pi-side-drawer[data-page] .browser-library-dialog { --page-inset: var(--page-list); }
-.pi-side-drawer[data-page] .browser-library-toolbar { padding-inline: var(--page-list); padding-block: var(--space-4); }
+.pi-side-drawer[data-page] .browser-library-toolbar { padding-inline: var(--panel-inset); padding-block: var(--space-4); }
 .pi-side-drawer[data-page] .browser-library-list {
   border: 1px solid var(--divider);
   border-radius: var(--radius-card);
   background: var(--studio-surface);
   overflow: clip;
 }
-.browser-library-row > .browser-library-icon, .browser-library-empty > svg { display: none; }
+.browser-library-row > .browser-library-icon { display: none; }
 .pi-side-drawer[data-page] .browser-library-row {
   padding: var(--space-4) var(--space-5);
   grid-template-columns: auto minmax(0, 1fr) auto;
@@ -1046,27 +919,11 @@
   text-overflow: ellipsis;
 }
 .pi-side-drawer[data-page] .browser-library-meta code + span { flex: none; }
-.pi-side-drawer[data-page] .browser-library-empty {
-  margin-top: 12vh;
-  overflow-wrap: anywhere;
-  font: var(--font-body);
-}
-.pi-side-drawer[data-page] .browser-library-empty > svg {
-  display: block;
-  margin: 0 auto var(--space-4);
-  box-sizing: content-box;
-  width: var(--space-7);
-  height: var(--space-7);
-  padding: var(--space-4);
-  border-radius: 50%;
-  background: var(--accent-tint);
-  color: var(--accent);
-}
 .pi-side-drawer[data-page] .browser-library-row:last-child { border-bottom: none; }
 .pi-side-drawer[data-page] .browser-library-row-actions { flex-wrap: wrap; }
 
 .pi-side-drawer:not([data-page]) .browser-library-dialog {
-  .browser-library-toolbar { padding: var(--space-3) var(--drawer-gutter); gap: var(--space-2); background: var(--studio-background); }
+  .browser-library-toolbar { padding: var(--space-3) var(--panel-inset); gap: var(--space-2); background: var(--studio-background); }
   .browser-library-search { flex-basis: 150px; }
   .browser-library-actions { margin-inline-start: auto; }
   .browser-library-list { background: var(--studio-surface); border: 1px solid var(--divider); border-radius: var(--radius-card); }
@@ -1074,8 +931,6 @@
   .browser-library-row-actions { gap: 2px; }
   .browser-library-meta span { min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
   .browser-library-meta code + span { flex: none; }
-  .browser-library-empty { display: grid; justify-items: center; gap: var(--space-3); overflow-wrap: anywhere; font: var(--font-label); }
-  .browser-library-empty svg { display: block; width: var(--icon-xl); height: var(--icon-xl); color: var(--accent); }
 }
 @container studio-detail (max-width: 380px) {
   .browser-library-toolbar:has(.browser-library-actions > button + button) .browser-library-search { flex-basis: 100%; }

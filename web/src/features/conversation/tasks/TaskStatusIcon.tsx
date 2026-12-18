@@ -6,7 +6,7 @@ import '../styles/task-status-icon.css';
 const marks: Record<Exclude<TaskStatus, 'active'>, ReactNode> = {
   pending: <circle cx="10" cy="10" r="6.25" />,
   completed: <>
-    <circle cx="10" cy="10" r="6.5" fill="currentColor" fillOpacity="0.14" stroke="currentColor" />
+    <circle cx="10" cy="10" r="6.5" />
     <path d="m7.2 10.2 2 2.1 3.8-4.3" />
   </>,
   blocked: <>

@@ -328,7 +328,7 @@ export function PermissionPolicyFormFields({
                 onChange={(value) => setNewDecision(value as PermissionDecision)}
               />
             </label>
-            <button type="button" className="settings-add-button" onClick={addToolOverride} disabled={busy || !newTool.trim()}>
+            <button type="button" className="settings-outline" onClick={addToolOverride} disabled={busy || !newTool.trim()}>
               <Plus />添加覆盖
             </button>
           </div>

@@ -162,9 +162,8 @@ export function SubagentSettings(props: SubagentSettingsProps) {
         </span>
         <div className="agents-row-copy">
           <div className="agents-row-head">
-            <h3>子任务默认设置</h3>
+            <h3 title="并发、预算、默认模型和隔离工作树回收">子任务默认设置</h3>
           </div>
-          <p>委派任务的并发、预算上限、默认模型与隔离工作树回收。</p>
         </div>
         <div className="agents-row-controls">
           <button
@@ -185,8 +184,7 @@ export function SubagentSettings(props: SubagentSettingsProps) {
     </>;
   }
   return <div className="settings-preference-page role-settings-page">
-    <SettingsPageHeader title="子智能体" iconName="subagents" iconPosition="end"
-      meta="管理任务委派、并发上限、预算和工作树回收策略。" />
+    <SettingsPageHeader title="子智能体" />
     <section className="subagent-defaults-section role-settings-links">
       <div className="subagent-default-row">
         <div><h3>调度与运行策略</h3><p>设置全局默认值，也可为指定工作区单独调整。</p></div>

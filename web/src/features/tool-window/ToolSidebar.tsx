@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { HintButton } from '../../shared/ui/HintButton';
 import {
   Blocks,
   Bot,
@@ -67,23 +67,9 @@ export function ToolSidebar({
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState('');
-  const [tip, setTip] = useState<HTMLButtonElement | null>(null);
   const committedRef = useRef(false);
 
   const expanded = pinned;
-
-  useEffect(() => {
-    if (expanded) setTip(null);
-  }, [expanded]);
-
-  const showTip = (target: EventTarget) => {
-    if (expanded || addMenuOpen) {
-      setTip(null);
-      return;
-    }
-    const button = target instanceof Element ? target.closest('button[aria-label]') : null;
-    setTip(button instanceof HTMLButtonElement ? button : null);
-  };
 
   useEffect(() => {
     if (!editingId) return;
@@ -122,21 +108,14 @@ export function ToolSidebar({
         aria-label="工具导航"
         data-expanded={expanded ? 'true' : 'false'}
         data-pinned={pinned ? 'true' : 'false'}
-        onPointerOver={event => showTip(event.target)}
-        onPointerLeave={() => setTip(null)}
-        onFocus={event => { if (event.target.matches(':focus-visible')) showTip(event.target); }}
-        onBlur={() => setTip(null)}
-        onScrollCapture={() => setTip(null)}
-        onClickCapture={() => setTip(null)}
-        onKeyDown={event => { if (event.key === 'Escape' && tip) { event.preventDefault(); setTip(null); } }}
       >
         <div className="tool-sidebar-header">
           <span className="tool-sidebar-heading">工具</span>
-          <button
+          <HintButton
             type="button"
             className="icon-button tool-sidebar-add"
-            title={expanded ? '新建工具标签页' : undefined}
-            data-tip="新建工具标签页"
+            placement={expanded ? 'below' : 'right'}
+            hint="新建工具标签页"
             aria-label="新建工具标签页"
             aria-haspopup="menu"
             aria-expanded={addMenuOpen}
@@ -150,7 +129,7 @@ export function ToolSidebar({
             }}
           >
             <Plus aria-hidden="true" />
-          </button>
+          </HintButton>
         </div>
 
         <nav className="tool-sidebar-nav" aria-label="已打开的工具">
@@ -179,11 +158,11 @@ export function ToolSidebar({
                       if (anchor) onTabMenu(entry.targetTab.id, anchor);
                     }}
                   >
-                    <button
+                    <HintButton
                       type="button"
                       className="tool-rail-btn"
-                      title={expanded ? tooltipParts.join(' · ') : undefined}
-                      data-tip={tooltipParts.join(' · ')}
+                      placement={expanded ? 'below' : 'right'}
+                      hint={tooltipParts.join(' · ')}
                       aria-label={tooltipParts.join(' · ')}
                       aria-current={entry.active ? 'page' : undefined}
                       onClick={() => onSelectTab(entry.targetTab)}
@@ -213,7 +192,7 @@ export function ToolSidebar({
                           )
                         )}
                       </span>
-                    </button>
+                    </HintButton>
                     {expanded && status?.canResume && (
                       <button
                         type="button"
@@ -296,11 +275,11 @@ export function ToolSidebar({
                     </div>
                   ) : (
                     <>
-                      <button
+                      <HintButton
                         type="button"
                         className="tool-rail-btn"
-                        title={expanded ? tooltip : undefined}
-                        data-tip={[displayTitle, originBadge].filter(Boolean).join(' · ')}
+                        placement={expanded ? 'below' : 'right'}
+                        hint={expanded ? tooltip : [displayTitle, originBadge].filter(Boolean).join(' · ')}
                         aria-label={displayTitle}
                         aria-current={active ? 'page' : undefined}
                         aria-keyshortcuts="Shift+F10"
@@ -331,7 +310,7 @@ export function ToolSidebar({
                             </span>
                           )}
                         </span>
-                      </button>
+                      </HintButton>
                       <button
                         type="button"
                         className="tool-rail-close"
@@ -353,32 +332,19 @@ export function ToolSidebar({
         </nav>
 
         <div className="tool-sidebar-footer">
-          <button
+          <HintButton
             type="button"
             className="tool-sidebar-toggle"
-            title={expanded ? footerActionTitle : undefined}
-            data-tip={footerActionTitle}
+            placement={expanded ? 'below' : 'right'}
+            hint={footerActionTitle}
             aria-label={footerActionTitle}
             aria-pressed={pinned}
             onClick={onTogglePinned}
           >
             {pinned ? <PanelLeftClose aria-hidden="true" /> : <PanelLeftOpen aria-hidden="true" />}
             <span>{footerLabel}</span>
-          </button>
+          </HintButton>
         </div>
-        {!expanded && tip?.isConnected && createPortal(
-          <span
-            role="tooltip"
-            className="tool-rail-tip"
-            style={{
-              top: Math.max(20, Math.min(window.innerHeight - 20, tip.getBoundingClientRect().top + tip.offsetHeight / 2)),
-              left: tip.getBoundingClientRect().right + 10,
-            }}
-          >
-            {tip.dataset.tip || tip.getAttribute('aria-label')}
-          </span>,
-          document.body,
-        )}
       </aside>
     </div>
   );

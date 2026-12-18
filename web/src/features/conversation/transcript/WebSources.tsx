@@ -1,4 +1,4 @@
-import { ArrowUpRight, Globe, X } from 'lucide-react';
+import { ArrowUpRight, Globe } from 'lucide-react';
 import { useContext, useState } from 'react';
 import { siGithub, siMdnwebdocs, siNodedotjs, siPython, siReact, siTypescript } from 'simple-icons';
 import { DetailDialog } from '../../../shared/ui/DetailDialog';
@@ -19,13 +19,8 @@ export function WebSources({ sources }: { sources: WebSource[] }) {
   return <>
     <button type="button" className="message-action web-sources-trigger" aria-haspopup="dialog"
       aria-label={label} title={label} onClick={() => setOpen(true)}><Globe aria-hidden="true" /></button>
-    {open && <DetailDialog side label="网页来源" className="web-sources-dialog" onClose={() => setOpen(false)}>
-      {(close, tools) => <>
-      <header className="web-sources-header" data-panel-bar>
-        <span className="web-sources-emblem" aria-hidden="true"><Globe /></span>
-        <div><h2>网页来源</h2><p>{sources.length} 个网站</p></div>
-        {tools}<button type="button" className="icon-button" aria-label="关闭网页来源" onClick={close}><X /></button>
-      </header>
+    {open && <DetailDialog side icon={Globe} layout="list" title={label} closeLabel="关闭网页来源" label="网页来源" className="web-sources-dialog" onClose={() => setOpen(false)}>
+      {(close) => <>
       <ul className="web-sources-list">
         {sources.map(site => {
           const mark = marks.get(site.host);

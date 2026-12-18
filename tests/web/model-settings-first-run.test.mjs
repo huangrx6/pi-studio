@@ -1,3 +1,4 @@
+import { artwork } from './helpers/studio-artwork.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
@@ -23,7 +24,7 @@ function compile(relative, imports = {}) {
 const { ModelSettings } = compile('../../web/src/features/models/ModelSettings.tsx', {
   '../../shared/ui/LoadingState': compile('../../web/src/shared/ui/LoadingState.tsx'),
   '../../shared/settings/SettingsEmptyState': compile('../../web/src/shared/settings/SettingsEmptyState.tsx', {
-    '../ui/StudioArtwork': compile('../../web/src/shared/ui/StudioArtwork.tsx'),
+    '../ui/StudioArtwork': artwork,
   }),
   '../../shared/ui/ActionMenu': { ActionMenu: () => null },
   '../../shared/settings/SettingsPageHeader': {

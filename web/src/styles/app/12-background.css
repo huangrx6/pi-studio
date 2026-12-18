@@ -40,6 +40,7 @@
 .app.has-custom-background,
 .app.has-custom-background:has(> .spatial-shell) > .studio-statusbar,
 .app.has-custom-background .spatial-shell,
+.app.has-custom-background .spatial-stage,
 .app.has-custom-background .spatial-cap-shell,
 .app.has-custom-background .spatial-settings-page,
 .app.has-custom-background .spatial-scratch {
@@ -47,9 +48,16 @@
 }
 .app.has-custom-background .spatial-shell {
   --spatial-paper: var(--wallpaper-paper);
+  --studio-inspector: var(--wallpaper-inspector);
   --spatial-card: var(--wallpaper-card);
   --sketch-canvas-bg: var(--transparent);
   --settings-page-bg: var(--transparent);
+}
+.app.has-custom-background .studio-sidebar {
+  background: var(--wallpaper-chrome);
+}
+.app.has-custom-background .spatial-stage > .spatial-header {
+  background: var(--wallpaper-paper);
 }
 .app.has-custom-background :is(.settings-preference-card, .settings-card) {
   background: var(--wallpaper-card);
@@ -65,12 +73,10 @@
   .spatial-cap-content .ps-workspace,
   .spatial-cap-content .plg-workspace,
   .spatial-cap-content .rh-workspace,
-  .spatial-cap-content .rc-web3-canvas,
   .spatial-cap-content .rh-stage,
   .spatial-cap-content .ps-stage,
   .spatial-cap-content .settings-content,
   .spatial-cap-content .mobile-canvas-scroll,
-  .spatial-cap-content .rc-devices-full,
   .spatial-cap-content .plans-scroll,
   .spatial-body .t2-thread-page,
   .spatial-body .t2-thread-header,

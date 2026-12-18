@@ -152,7 +152,7 @@ export function ConversationTitleSettings({ models = [] }: Props) {
     <PreferenceGroup title="画板与对话命名" summary={groupSummary} defaultOpen>
       <PreferenceRow
         title="AI 自动命名"
-        description="发送首条消息后，自动根据内容生成画板与临时对话标题。"
+        description="发送首条消息后生成标题。"
         className="general-setting-row"
         copyClassName="general-setting-label"
         descriptionClassName="general-setting-description"
@@ -175,7 +175,6 @@ export function ConversationTitleSettings({ models = [] }: Props) {
         <>
           <PreferenceRow
             title="命名模型"
-            description="默认跟随当前对话模型。"
             className="general-setting-row"
             copyClassName="general-setting-label"
             descriptionClassName="general-setting-description"
@@ -288,7 +287,7 @@ export function ConversationTitleSettings({ models = [] }: Props) {
                     </button>
                     <button
                       type="button"
-                      className="settings-primary"
+                      className="settings-save"
                       disabled={busy !== ''}
                       onClick={() => void savePatch({ customPrompt: normalizedDraft }, '命名提示词已保存')}
                     >

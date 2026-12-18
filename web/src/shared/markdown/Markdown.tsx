@@ -24,7 +24,7 @@ const LazyMarkdownRenderer = lazy(async () => {
   return { default: module.MarkdownRenderer };
 });
 
-class MarkdownBoundary extends Component<{ children: ReactNode; fallback: ReactNode }, { failed: boolean }> {
+export class MarkdownBoundary extends Component<{ children: ReactNode; fallback: ReactNode }, { failed: boolean }> {
   state = { failed: false };
 
   static getDerivedStateFromError() {

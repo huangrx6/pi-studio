@@ -1,7 +1,7 @@
 /* Transcript cards use the same surface and edge as the workbench cards. */
 .app :is(.chat-scroll, .temporary-scroll, .composer-dock) :is(
   .attachment-card, .conversation-image-tile,
-  .activity-code-block:not(.is-error), .request-inspector pre, .composer-model-hint
+  .activity-code-block:not(.is-error), .composer-model-hint
 ) {
   background: var(--surface-raised);
   border-color: var(--border);
@@ -39,12 +39,6 @@
   .composer-model-hint-action, .composer-model-hint-close
 ):hover {
   background: var(--surface-hover);
-}
-
-.app :is(.chat-scroll, .temporary-scroll, .composer-dock) :is(
-  .request-inspector-tabs button[aria-pressed="true"]
-) {
-  background: var(--tint-neutral);
 }
 
 /* Status panels follow the same semantic colors as their workbench counterparts. */

@@ -1,4 +1,6 @@
 import type { TeamThread, TeamThreadDisplayState } from '../../types/team';
+import { compactWorkspaceParent } from '../../shared/lib/workspace-path.ts';
+import type { PiWorkspace } from '../../types/workspace';
 
 export const boardLabels: Record<TeamThreadDisplayState, string> = {
   pending: '待启动', running: '进行中', needs_you: '待处理', ready: '待审阅', settled: '已完成',
@@ -27,6 +29,41 @@ export function indexBoards(threads: TeamThread[]) {
   }
   for (const list of projects.values()) list.sort(compareBoards);
   return { projects, children };
+}
+
+// Sidebar counts and project rows share the same visible workspaces and root boards.
+export function groupProjects(workspaces: PiWorkspace[], threads: TeamThread[]) {
+  const { projects } = indexBoards(threads);
+  const names = new Map<string, number>();
+  for (const { name } of workspaces) names.set(name, (names.get(name) ?? 0) + 1);
+  const all = workspaces.map(ws => {
+    const boards = projects.get(ws.cwd) || [];
+    let running = 0, needsYou = 0, updatedAt = 0;
+    for (const board of boards) {
+      if (board.displayState === 'running') running++;
+      if (board.displayState === 'needs_you') needsYou++;
+      updatedAt = Math.max(updatedAt, board.updatedAt);
+    }
+    const parent = (names.get(ws.name) ?? 0) > 1 ? compactWorkspaceParent(ws.cwd, ws.name, workspaces) : '';
+    return { ws, boards, running, needsYou, updatedAt, parent };
+  });
+  return {
+    all,
+    needs_you: all.filter(row => row.needsYou > 0),
+    running: all.filter(row => row.running > 0),
+  };
+}
+
+export type ProjectGroups = ReturnType<typeof groupProjects>;
+export type ProjectFilter = keyof ProjectGroups;
+
+/** Only include root boards belonging to visible projects in the current filter. */
+export function recentProjectBoards(groups: ProjectGroups, filter: ProjectFilter) {
+  return groups[filter].flatMap(({ ws, boards, parent }) => boards
+    .filter(board => filter === 'all' || board.displayState === filter)
+    .map(board => ({ ws, parent, board })))
+    .sort((a, b) => b.board.updatedAt - a.board.updatedAt)
+    .slice(0, 5);
 }
 
 export function searchMatches(query: string, ...terms: string[]) {

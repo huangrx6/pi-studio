@@ -104,17 +104,17 @@ html.tool-panel-page, html.tool-panel-page body { background: transparent; }
     object-position: top;
   }
   &::view-transition-new(tool-content) {
-    animation: tool-content-enter 180ms cubic-bezier(.22, .75, .25, 1) both;
+    animation: tool-content-enter var(--motion-crossfade) both;
   }
 }
 @keyframes tool-content-enter {
-  from { opacity: 0; transform: translateY(3px); }
-  to { opacity: 1; transform: none; }
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 /* AI browser stages are separate native views outside the panel snapshot. */
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-reduced-motion='true']) .tool-content[data-stage-active] {
-    animation: tool-content-enter 180ms cubic-bezier(.22, .75, .25, 1) both;
+    animation: tool-content-enter var(--motion-crossfade) both;
   }
 }
 .tool-group[hidden], .tool-content[hidden] { display: none; }
@@ -152,8 +152,8 @@ html.tool-panel-page, html.tool-panel-page body { background: transparent; }
   .tool-tabs-menu { animation: pi-popover-in var(--motion-enter); transform-origin: top left; }
 }
 @keyframes tool-tab-enter {
-  from { width: 0; opacity: 0; }
-  to { width: var(--tool-tab-width); opacity: 1; }
+  from { translate: 0 3px; opacity: 0; }
+  to { translate: none; opacity: 1; }
 }
 .tool-stage-title {
   display: flex;
@@ -599,12 +599,17 @@ html.tool-panel-page, html.tool-panel-page body { background: transparent; }
   user-select: none;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .tool-sidebar-shell {
-    transition: width 210ms cubic-bezier(.22, 1, .36, 1);
-  }
   .tool-sidebar {
-    transition: width 210ms cubic-bezier(.22, 1, .36, 1), box-shadow 180ms ease, border-color 180ms ease;
+    transition: box-shadow var(--motion-enter), border-color var(--transition-fast);
   }
+  .tool-sidebar[data-expanded='true'] .tool-sidebar-heading,
+  .tool-sidebar[data-expanded='true'] .tool-rail-label {
+    animation: tool-rail-reveal var(--motion-popover);
+  }
+}
+@keyframes tool-rail-reveal {
+  from { opacity: 0; translate: -4px 0; }
+  to { opacity: 1; translate: none; }
 }
 
 .tool-sidebar-header {
@@ -892,7 +897,7 @@ html.tool-panel-page, html.tool-panel-page body { background: transparent; }
   transition: background-color 120ms ease, color 120ms ease;
 }
 .tool-rail-resume:hover {
-  background: var(--accent);
+  background: var(--button-bg);
   color: var(--on-button);
 }
 .tool-rail-rename {
@@ -1007,21 +1012,6 @@ html.tool-panel-page, html.tool-panel-page body { background: transparent; }
 .tool-sidebar[data-expanded='false'] .tool-sidebar-toggle span {
   display: none;
 }
-.tool-rail-tip {
-  position: fixed;
-  z-index: 120;
-  max-width: 40vw;
-  padding: 6px 10px;
-  border-radius: var(--radius-control);
-  background: var(--text);
-  color: var(--bg);
-  font: var(--font-description);
-  box-shadow: var(--shadow-popover);
-  overflow-wrap: anywhere;
-  pointer-events: none;
-  transform: translateY(-50%);
-}
-
 /* Stage header: traditional horizontal browser tab strip + independently grouped panel controls */
 .tool-stage-header {
   height: 44px;

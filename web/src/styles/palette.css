@@ -1,6 +1,6 @@
 /* Weave 的唯一颜色来源。
  *
- * 组织方式：先定义每套配色唯一的主色来源，
+ * 组织方式：先定义每套配色的色样及深浅模式下的文字、按钮颜色，
  * 再在同一层定义页面、文字、边框、语义状态、浮层与语法高亮等语义令牌；文件
  * 末尾的共享角色块把组件真正消费的别名（图标、链接、代码、消息、阴影、渐变等）
  * 映射到当前主题的语义令牌。组件只使用语义令牌，不写局部颜色。
@@ -14,7 +14,7 @@
  */
 
 /* The single source of color for Weave.
- * The active accent is shared by controls in both themes.
+ * Swatches preserve the chosen hue. Text, solid actions and graphical controls have separate contrast targets.
  * Components consume semantic tokens; do not introduce local color literals.
  */
 /* 亮色主题块：先声明 color-scheme 让表单控件和滚动条使用亮色外观，再定义原始
@@ -26,49 +26,78 @@
 :where(.canvas-appearance-light, .canvas-appearance-dark, .theme-sample-stage),
 :root {
   color-scheme: light;
-  /* 每套主题只维护一个主色，背景与描边统一从它派生。
-  组件通过语义令牌使用，避免各自增加深浅色号。
-   */
+  /* 色样保留原色，前景和实心按钮分别适配当前表面。 */
+  --scheme-ocean: #4785ff;
+  --scheme-teal: #16b8c4;
+  --scheme-jade: #24b881;
+  --scheme-gold: #ff9f32;
+  --scheme-amber: #ff6259;
+  --scheme-rose: #f05298;
+  --scheme-berry: #9665ff;
+  --scheme-slate: #9299a6;
 
-  /* 设置页的强调色色点与当前主题共用这些颜色。 */
-  --scheme-ocean: #3b6ed3;
-  --scheme-teal: #158086;
-  --scheme-jade: #21805a;
-  --scheme-gold: #9e6b18;
-  --scheme-amber: #cb493f;
-  --scheme-rose: #c4457b;
-  --scheme-berry: #7c53dd;
-  --scheme-slate: #6b707a;
+  --theme-accent: var(--accent-light);
+  /* 设置页会局部映射 --disabled-text，操作按钮和挂载到 body 的弹窗保持同一层级。 */
+  --button-disabled-text: var(--disabled-text);
+  --button-secondary-text: color-mix(in srgb, var(--text-1) 68%, var(--text-2));
+  --control-pressed-bg: color-mix(in srgb, var(--control-hover-bg) 93%, var(--text-1));
+  --error-pressed-bg: color-mix(in srgb, var(--error-soft) 55%, var(--error-border));
+  /* 白字按钮需要 4.5:1，开关、勾选和选中框使用更亮的图形色。 */
+  --button-bg: var(--action-fill);
+  --button-hover: color-mix(in srgb, var(--button-bg) 93%, #000000);
+  --button-pressed: color-mix(in srgb, var(--button-bg) 83%, #000000);
+  --button-border: var(--button-bg);
+  /* 重复出现的卡片操作使用轻底色，按下时仍需保证主题色文字的对比度。 */
+  --button-tint: color-mix(in srgb, var(--theme-accent) 8%, var(--surface-raised));
+  --button-tint-hover: color-mix(in srgb, var(--theme-accent) 12%, var(--surface-raised));
+  --button-tint-pressed: color-mix(in srgb, var(--theme-accent) 16%, var(--surface-raised));
+  --button-tint-border: color-mix(in srgb, var(--theme-accent) 24%, var(--surface-raised));
+  --button-tint-border-hover: color-mix(in srgb, var(--theme-accent) 42%, var(--surface-raised));
+  --accent-border: var(--control-accent);
+  --control-fill: color-mix(in srgb, var(--control-accent) 93%, var(--paper-white));
+  --selection: color-mix(in srgb, var(--theme-accent) 30%, var(--surface));
 
   /* 存储分类和 Harness 图标使用的独立色。 */
   --scheme-lime: #00818a;
 
-  /* 两种结构底色：画布与壳层。大画布与卡片内控件使用画布底（亮纯白/暗深黑），卡片背板使用壳层底（亮轻灰/暗碳灰），外框再独立拉开一档，滚动贴边与嵌套输入均层次分明。 */
+  /* 亮色表面阶梯（参考 Notion：暖石白壳层 < 纯白纸面画布 / 微暖检查器 < 卡片 / 凹槽输入 < 纯白浮层）。 */
+  --surface-chrome: #f7f7f5;
   --surface-canvas: #ffffff;
-  --surface-chrome: #f6f7f9;
-  --surface-raised: var(--surface-chrome);
-  --surface-floating: var(--studio-surface);
-  --surface-inset: var(--surface-subtle);
+  --surface-inspector: #fbfbfa;
+  --surface-raised: #f7f7f5;
+  --surface-floating: #ffffff;
+  --surface-section: #f7f7f5;
+  --surface-inset: #f4f4f1;
+  --field-bg: #f7f7f5;
+  --field-hover-bg: #f1f1ee;
+  --field-focus-bg: var(--field-bg);
+  /* 暖灰卡片内用白底，白色画布和浮层内用浅暖灰。 */
+  --field-elevated-bg: #ffffff;
+  --field-elevated-hover-bg: #fcfcfa;
+  --field-floating-bg: var(--field-bg);
+  --field-floating-hover-bg: var(--field-hover-bg);
+  --field-group-bg: var(--field-elevated-bg);
+  --field-group-hover-bg: var(--field-elevated-hover-bg);
   --composer-surface: var(--surface-raised);
-  --composer-highlight: rgb(255 255 255 / 72%);
+  --composer-highlight: rgb(255 255 255 / 78%);
   --launcher-card-bg: var(--surface-raised);
-  /* 亮色中性交互阶梯（按浅底感知单独校准，避免叠加过重发灰）：
+  /* 亮色中性交互阶梯（暖墨低透明叠层，避免冷灰发脏）：
      subtle（底槽/弹窗内嵌区块） < hover（悬停） < active/selected（选中） */
-  --surface-subtle: color-mix(in srgb, var(--text-1) 2.2%, transparent);
-  --surface-hover: color-mix(in srgb, var(--text-1) 3%, var(--surface-chrome));
-  --surface-active: color-mix(in srgb, var(--text-1) 6%, var(--surface-chrome));
-  --nav-hover-bg: color-mix(in srgb, var(--text-1) 3.5%, transparent);
-  --nav-selected-bg: color-mix(in srgb, var(--text-1) 6%, transparent);
-  --nav-selected-hover-bg: color-mix(in srgb, var(--text-1) 8%, transparent);
-  /* 全局次级控件与分段开关统一底色，亮色保持洁净白面配细描边，悬停自然加深。 */
-  --control-bg: var(--surface-canvas);
-  --control-hover-bg: var(--surface-hover);
-  --segment-track-bg: color-mix(in srgb, var(--text-1) 5.5%, var(--surface-chrome));
-  --segment-active-bg: var(--surface-canvas);
-  --segment-active-shadow: 0 1px 2px var(--shadow-color), inset 0 0 0 1px var(--border);
-  --accent-soft: color-mix(in srgb, var(--theme-accent) 10%, var(--surface-canvas));
-  --accent-soft-border: color-mix(in srgb, var(--theme-accent) 24%, var(--divider));
-  --accent-tint: color-mix(in srgb, var(--accent) 8%, transparent);
+  --surface-subtle: rgb(55 53 47 / 2.8%);
+  --surface-hover: #f0f0ed;
+  --surface-active: #e9e9e5;
+  --nav-hover-bg: rgb(55 53 47 / 4.5%);
+  --nav-selected-bg: rgb(55 53 47 / 7.5%);
+  --nav-selected-hover-bg: rgb(55 53 47 / 10.5%);
+  /* 全局次级控件与分段开关统一底色，亮色保持洁净白面配柔和暖灰描边。 */
+  --control-bg: #ffffff;
+  --control-hover-bg: #f3f3f0;
+  --segment-track-bg: #f1f1ee;
+  --segment-active-bg: #ffffff;
+  --segment-active-shadow: 0 1px 2px rgb(15 15 15 / 7%), inset 0 0 0 1px rgb(55 53 47 / 8%);
+  --accent-soft: color-mix(in srgb, var(--theme-swatch) 12%, var(--surface-canvas));
+  --accent-soft-border: color-mix(in srgb, var(--theme-swatch) 30%, var(--divider));
+  --accent-tint: color-mix(in srgb, var(--theme-swatch) 10%, transparent);
   /* 中性弱填充别名：统一指向全局 subtle 阶梯，不再独立制造额外灰阶。 */
   --tint-neutral: var(--surface-subtle);
   --inline-code-bg: var(--surface-raised);
@@ -93,9 +122,9 @@
   时间戳和占位符，disabled 只用于不可用控件；对比度由测试按配对校验。
    */
 
-  --text-1: #202022;
-  --text-2: #5f5f64;
-  --text-3: #838389;
+  --text-1: #232321;
+  --text-2: #666560;
+  --text-3: #8f8d87;
 
   --text: var(--text-1);
   --muted: var(--text-2);
@@ -105,20 +134,23 @@
   divider 只做弱分隔，border-hover 表示可交互元素悬停时的加深。
    */
 
-  --border: rgb(0 0 0 / 12%);
-  --border-strong: rgb(0 0 0 / 18%);
-  --divider: rgb(0 0 0 / 6%);
-  --border-hover: rgb(0 0 0 / 22%);
+  --border: rgb(55 53 47 / 10%);
+  --border-strong: rgb(55 53 47 / 16%);
+  --divider: rgb(55 53 47 / 7%);
+  --border-hover: rgb(55 53 47 / 24%);
 
   /* 强调色与按钮：accent 用于主操作与内容区焦点，侧栏选中项使用中性灰阶。
   accent-border 用于选中描边；button-bg/hover 与 on-button 组成主按钮的前景背景
   配对；focus-color 与 focus-halo 组成焦点环，selection 定义文本选区。
    */
 
-  --on-button: #ffffff;
+  --paper-white: #ffffff;
+  --qr-ink: #111214;
+  --on-button: var(--paper-white);
+  --on-accent: var(--paper-white);
   --switch-off: #d4d4d4;
-  --switch-thumb: #ffffff;
-  --switch-on-thumb: #ffffff;
+  --switch-thumb: var(--paper-white);
+  --switch-on-thumb: var(--paper-white);
 
   /* 语义状态：success/error/warning/info 各有前景、柔和背景、边框三件套。文字用
   前景色，块背景用 soft，描边用 border；不要跨组混用，也不要只靠颜色传达状态。
@@ -134,9 +166,9 @@
   --error-button-text: #ffffff;
   --error-button-hover: #92272d;
   --error-button-active: #7c2126;
-  --warning: #815c13;
-  --warning-soft: #fff8e8;
-  --warning-border: #e9d4a5;
+  --warning: #a64e07;
+  --warning-soft: #fff9f3;
+  --warning-border: #efdcc8;
   --info: #46617c;
   --info-soft: #f0f4f8;
   --info-border: #cad7e3;
@@ -246,12 +278,12 @@
   --image-preview-thumbnails-bg: rgb(255 255 255 / 88%);
   --image-preview-title-fg: var(--text);
   --image-preview-muted-fg: var(--muted);
-  --scrollbar: #c9c9c9;
-  --scrollbar-hover: #969696;
-  --shadow-color: rgb(0 0 0 / 5%);
+  --scrollbar: #d4d3ce;
+  --scrollbar-hover: #a6a49d;
+  --shadow-color: rgb(15 15 15 / 5%);
   /* 应用卡片投影：壁纸在窗口外时，卡片靠这层阴影浮起。 */
-  --shadow-shell: 0 20px 60px rgb(0 0 0 / 18%);
-  --shadow-deep: rgb(29 39 57 / 8%);
+  --shadow-shell: 0 20px 60px rgb(15 15 15 / 16%);
+  --shadow-deep: rgb(15 15 15 / 10%);
   /* 语法高亮：关键字、字符串、数字、函数四类前景色，注释色由共享角色映射到弱
   文字色。只用于 Markdown 代码块的 hljs 类，不用于普通正文。
    */
@@ -290,7 +322,7 @@
   --terminal-ansi-bright-white: #f5f5f5;
   /* 设置画布与卡片分层，强调色用于操作、焦点和选中态。 */
   --settings-page-bg: var(--studio-background);
-  --settings-nav-bg: var(--studio-surface);
+  --settings-nav-bg: var(--studio-chrome);
   --settings-card-bg: var(--studio-surface);
   --settings-border: var(--studio-line);
   --settings-divider: var(--divider);
@@ -301,20 +333,21 @@
   --settings-hover-bg: var(--surface-hover);
   --settings-selected-bg: var(--accent-tint);
   /* 浅色下选中底与卡片同色，靠 1px 描边加轻阴影浮起；深色改为纯色块。 */
-  --settings-selected-shadow: inset 0 0 0 1px #ebebeb, 0 1px 2px rgb(0 0 0 / 6%);
+  --settings-selected-shadow: inset 0 0 0 1px rgb(55 53 47 / 9%), 0 1px 2px rgb(15 15 15 / 6%);
   /* 浅色卡片用轻阴影勾出边缘。 */
   --settings-card-shadow: none;
   --settings-thumb-shadow: 0 1px 2px rgb(0 0 0 / 20%);
-  --settings-switch-off: #d9d9d9;
+  --settings-switch-off: #d9d8d3;
   --settings-switch-thumb: #ffffff;
-  --settings-chart-idle: #e3e3e3;
-  /* 空间桌面与手绘画板语义令牌（亮色：外框略沉冷灰，大画布纯白，卡片极轻灰白，避免滚动贴顶融合） */
-  --studio-chrome: #eceef2;
+  --settings-chart-idle: #e5e4df;
+  /* 空间桌面与手绘画板语义令牌（亮色：壳层与侧栏用柔和暖灰，主画布纯白，检查器微暖白，卡片淡暖灰） */
+  --studio-chrome: var(--surface-chrome);
   --studio-background: var(--surface-canvas);
-  --studio-surface: var(--surface-chrome);
-  --studio-line: #e5e6eb;
-  --studio-panel-border: rgb(0 0 0 / 7%);
-  --studio-muted: #626776;
+  --studio-inspector: var(--surface-inspector);
+  --studio-surface: var(--surface-raised);
+  --studio-line: rgb(55 53 47 / 10%);
+  --studio-panel-border: rgb(55 53 47 / 8%);
+  --studio-muted: var(--text-2);
   --sketch-canvas-bg: var(--studio-background);
   --sketch-dot-color: rgb(0 0 0 / 9%);
   --wb-paper: #ffffff;
@@ -349,26 +382,48 @@
 :where(.canvas-appearance-dark, .theme-sample-stage[data-scheme='dark']),
 :root[data-theme="dark"] {
   color-scheme: dark;
+  --theme-accent: var(--accent-dark);
+  --button-border: var(--control-accent);
+  --button-tint: color-mix(in srgb, var(--theme-accent) 10%, var(--surface-raised));
+  --button-tint-hover: color-mix(in srgb, var(--theme-accent) 15%, var(--surface-raised));
+  --button-tint-pressed: color-mix(in srgb, var(--theme-accent) 19%, var(--surface-raised));
+  --on-accent: #101114;
+  --accent-border: var(--theme-accent);
 
-
-  --surface-canvas: #141414;
-  --surface-chrome: #1e1e20;
-  --surface-inset: color-mix(in srgb, var(--text-1) 4.5%, var(--surface-raised));
+  /* 暗色表面阶梯（画布/右侧栏/弹框统一深黑底，卡片与弹框分组块统一中性石墨，侧栏独立锚定）。 */
+  --surface-chrome: #1e1e1e;
+  --surface-canvas: #181818;
+  --surface-inspector: #181818;
+  --surface-raised: #1f1f1f;
+  --surface-floating: #181818;
+  --surface-section: #1f1f1f;
+  --surface-inset: #1a1a1a;
+  --composer-surface: #242424;
+  --field-bg: #222222;
+  --field-hover-bg: #282828;
+  --field-focus-bg: var(--field-bg);
+  /* 暗色输入框与下拉控件按所在容器柔和提亮，避免在深色卡片/分组内发黑成坑。 */
+  --field-elevated-bg: #262626;
+  --field-elevated-hover-bg: #2d2d2d;
+  --field-floating-bg: #222222;
+  --field-floating-hover-bg: #282828;
+  --field-group-bg: #262626;
+  --field-group-hover-bg: #2d2d2d;
   --composer-highlight: rgb(255 255 255 / 6%);
   /* 暗色中性交互阶梯：与亮色保持相同的 3 级语义顺序，按深底感知独立校准。 */
-  --surface-subtle: color-mix(in srgb, var(--text-1) 5%, transparent);
-  --surface-hover: #27272a;
-  --surface-active: #303034;
-  --nav-hover-bg: color-mix(in srgb, var(--text-1) 5.5%, transparent);
-  --nav-selected-bg: color-mix(in srgb, var(--text-1) 9.5%, transparent);
-  --nav-selected-hover-bg: color-mix(in srgb, var(--text-1) 12.5%, transparent);
-  --control-bg: var(--surface-subtle);
-  --control-hover-bg: var(--nav-selected-bg);
-  --segment-track-bg: var(--surface-subtle);
-  --segment-active-bg: var(--surface-active);
-  --segment-active-shadow: inset 0 0 0 1px var(--border);
-  --accent-soft: color-mix(in srgb, var(--theme-accent) 18%, var(--surface-canvas));
-  --accent-soft-border: color-mix(in srgb, var(--theme-accent) 32%, var(--divider));
+  --surface-subtle: rgb(255 255 255 / 3.5%);
+  --surface-hover: #292929;
+  --surface-active: #323232;
+  --nav-hover-bg: rgb(255 255 255 / 5.5%);
+  --nav-selected-bg: rgb(255 255 255 / 9.5%);
+  --nav-selected-hover-bg: rgb(255 255 255 / 12.5%);
+  --control-bg: #272727;
+  --control-hover-bg: #303030;
+  --segment-track-bg: #202020;
+  --segment-active-bg: #2f2f2f;
+  --segment-active-shadow: inset 0 1px 0 rgb(255 255 255 / 8%), 0 1px 2px rgb(0 0 0 / 32%);
+  --accent-soft: color-mix(in srgb, var(--theme-accent) 16%, var(--surface-canvas));
+  --accent-soft-border: color-mix(in srgb, var(--theme-accent) 30%, var(--divider));
   --accent-tint: color-mix(in srgb, var(--accent) 8%, transparent);
   --tint-neutral: var(--surface-subtle);
   --add: #6fcf97;
@@ -389,17 +444,17 @@
   --surface-soft: var(--surface-raised);
   --selected-bg: var(--accent-tint);
 
-  --text-1: #eeeeef;
-  --text-2: #adadb2;
-  --text-3: #85858b;
+  --text-1: #ececec;
+  --text-2: #9e9e9e;
+  --text-3: #707070;
   --text: var(--text-1);
   --muted: var(--text-2);
   --faint: var(--text-2);
   --disabled-text: var(--text-3);
 
-  --border: rgb(255 255 255 / 12%);
-  --border-strong: rgb(255 255 255 / 18%);
-  --divider: rgb(255 255 255 / 6%);
+  --border: rgb(255 255 255 / 9.5%);
+  --border-strong: rgb(255 255 255 / 15%);
+  --divider: rgb(255 255 255 / 6.5%);
   --border-hover: rgb(255 255 255 / 24%);
 
   --switch-off: #484848;
@@ -414,9 +469,9 @@
   --error-button-bg: #be434d;
   --error-button-hover: #c54a55;
   --error-button-active: #a5333d;
-  --warning: #e7c273;
-  --warning-soft: #2b2519;
-  --warning-border: #615033;
+  --warning: #ffb565;
+  --warning-soft: #262423;
+  --warning-border: #483c32;
   --info: #9ebfe2;
   --info-soft: #1b2630;
   --info-border: #384f65;
@@ -451,12 +506,13 @@
   --cat-6: var(--badge-emerald);
   --cat-6-soft: var(--badge-emerald-soft);
   --cat-6-border: color-mix(in srgb, var(--badge-emerald) 30%, var(--border));
-  /* 空间桌面与手绘画板语义令牌（暗色：画布深黑 < 外框石墨灰 < 卡片碳灰，滚动贴顶不融合） */
-  --studio-chrome: #181819;
+  /* 空间桌面与手绘画板语义令牌（暗色：对齐 Codex 中性石墨灰阶） */
+  --studio-chrome: var(--surface-chrome);
   --studio-background: var(--surface-canvas);
-  --studio-surface: var(--surface-chrome);
-  --studio-line: color-mix(in srgb, var(--text-1) 12%, var(--studio-surface));
-  --studio-panel-border: rgb(255 255 255 / 8%);
+  --studio-inspector: var(--surface-inspector);
+  --studio-surface: var(--surface-raised);
+  --studio-line: rgb(255 255 255 / 8.5%);
+  --studio-panel-border: rgb(255 255 255 / 7%);
   --studio-muted: var(--text-2);
   --sketch-canvas-bg: var(--studio-background);
   --sketch-dot-color: rgb(255 255 255 / 7%);
@@ -526,10 +582,10 @@
   --image-preview-thumbnails-bg: rgb(22 25 31 / 88%);
   --image-preview-title-fg: var(--text);
   --image-preview-muted-fg: var(--muted);
-  --scrollbar: #484848;
-  --scrollbar-hover: #747474;
-  --shadow-color: rgb(0 0 0 / 22%);
-  --shadow-deep: rgb(0 0 0 / 44%);
+  --scrollbar: #3f3f3f;
+  --scrollbar-hover: #585858;
+  --shadow-color: rgb(0 0 0 / 28%);
+  --shadow-deep: rgb(0 0 0 / 54%);
   --syntax-keyword: #c7afe8;
   --syntax-string: #b4d48f;
   --syntax-number: #dfbd88;
@@ -563,7 +619,7 @@
   /* 深色底上同一个占比太淡，选区需要更多强调色才看得见。 */
   --selection: color-mix(in srgb, var(--theme-accent) 44%, var(--surface));
   --settings-page-bg: var(--studio-background);
-  --settings-nav-bg: var(--studio-surface);
+  --settings-nav-bg: var(--studio-chrome);
   --settings-card-bg: var(--studio-surface);
   --settings-border: var(--studio-line);
   --settings-divider: var(--divider);
@@ -587,14 +643,63 @@
 success/warning/error 等语义状态保持不变，避免配色切换改变状态含义。
 */
 
-:root { --theme-accent: var(--scheme-ocean); }
-:root[data-palette="teal"] { --theme-accent: var(--scheme-teal); }
-:root[data-palette="jade"] { --theme-accent: var(--scheme-jade); }
-:root[data-palette="gold"] { --theme-accent: var(--scheme-gold); }
-:root[data-palette="amber"] { --theme-accent: var(--scheme-amber); }
-:root[data-palette="rose"] { --theme-accent: var(--scheme-rose); }
-:root[data-palette="berry"] { --theme-accent: var(--scheme-berry); }
-:root[data-palette="slate"] { --theme-accent: var(--scheme-slate); }
+/* 色样、深浅主题的文字色、控件填色和按钮底色一起继承给主题预览。 */
+:root {
+  --theme-swatch: var(--scheme-ocean);
+  --accent-light: #2759b9;
+  --accent-dark: #72a5fa;
+  --control-accent: #4881e1;
+  --action-fill: #3b6ed3;
+}
+:root[data-palette="teal"] {
+  --theme-swatch: var(--scheme-teal);
+  --accent-light: #086b73;
+  --accent-dark: #51c2cd;
+  --control-accent: #25909f;
+  --action-fill: #137f89;
+}
+:root[data-palette="jade"] {
+  --theme-swatch: var(--scheme-jade);
+  --accent-light: #106c50;
+  --accent-dark: #54c69a;
+  --control-accent: #259366;
+  --action-fill: #20825c;
+}
+:root[data-palette="gold"] {
+  --theme-swatch: var(--scheme-gold);
+  --accent-light: #954b0c;
+  --accent-dark: #efa556;
+  --control-accent: #d0631c;
+  --action-fill: #b55814;
+}
+:root[data-palette="amber"] {
+  --theme-swatch: var(--scheme-amber);
+  --accent-light: #b12e32;
+  --accent-dark: #f78c85;
+  --control-accent: #e45254;
+  --action-fill: #cd3e45;
+}
+:root[data-palette="rose"] {
+  --theme-swatch: var(--scheme-rose);
+  --accent-light: #ae2364;
+  --accent-dark: #f583b7;
+  --control-accent: #dc4989;
+  --action-fill: #ce3679;
+}
+:root[data-palette="berry"] {
+  --theme-swatch: var(--scheme-berry);
+  --accent-light: #6834ca;
+  --accent-dark: #b397fc;
+  --control-accent: #9069e8;
+  --action-fill: #8159e0;
+}
+:root[data-palette="slate"] {
+  --theme-swatch: var(--scheme-slate);
+  --accent-light: #506073;
+  --accent-dark: #a5b4ca;
+  --control-accent: #798699;
+  --action-fill: #657386;
+}
 
 /* 共享角色：在主题切换之后统一派生，组件消费这些别名而不是原始色值。涵盖
 品牌、图标、链接、思考态、代码与消息表面、骨架屏、焦点环、阴影和渐变。
@@ -607,6 +712,7 @@ success/warning/error 等语义状态保持不变，避免配色切换改变状�
 :root {
   --transparent: transparent;
   --dialog-surface: var(--surface-floating);
+  --studio-titlebar-bg: color-mix(in srgb, var(--studio-background) 89%, transparent);
   --overlay-surface: var(--surface-floating);
   --diff-change-bg: color-mix(in srgb, var(--text) 12%, transparent);
   --diff-empty-pattern: repeating-linear-gradient(135deg, var(--transparent) 0 5px, var(--border) 5px 6px);
@@ -614,7 +720,6 @@ success/warning/error 等语义状态保持不变，避免配色切换改变状�
   --diff-empty-gutter: repeating-linear-gradient(135deg, var(--surface) 0 5px, var(--border) 5px 6px);
   --image-dismiss-bg: #ffffff;
   --image-dismiss-fg: #202020;
-  /* One hue; no independently tuned hover, border or focus colors. */
   --accent: var(--theme-accent);
   --profile-icon-background: #c9daf0;
   /* Status icons keep the workspace palette in the monochrome settings preview. */
@@ -624,20 +729,19 @@ success/warning/error 等语义状态保持不变，避免配色切换改变状�
   --extension-icon-success: var(--success);
   --extension-icon-warning: var(--warning);
   --extension-icon-error: var(--error);
-  --accent-foreground: var(--text);
-  --accent-hover: var(--accent);
-  --accent-border: var(--theme-accent);
-  --button-bg: var(--theme-accent);
-  --button-hover: var(--theme-accent);
-  --focus-color: var(--theme-accent);
-  --focus-halo: var(--theme-accent);
-  --settings-focus-halo: color-mix(in srgb, var(--theme-accent) 40%, transparent);
-  --settings-accent-border: color-mix(in srgb, var(--theme-accent) 42%, var(--settings-border));
+  --accent-foreground: var(--accent);
+  --accent-hover: var(--button-hover);
+  --focus-color: var(--accent-border);
+  --focus-halo: var(--accent-border);
+  --settings-focus-halo: color-mix(in srgb, var(--focus-color) 40%, transparent);
+  --settings-accent-border: color-mix(in srgb, var(--accent-border) 42%, var(--settings-border));
   --settings-accent-soft: var(--accent-soft);
   --settings-range-track: color-mix(in srgb, var(--settings-muted) 80%, var(--settings-card-bg));
   --settings-art-surface: color-mix(in srgb, var(--theme-accent) 5%, var(--settings-card-bg));
-  /* 旗舰卡片与展示舞台共享氛围层：统一由全局主题驱动，亮暗双模式与 8 套配色自动适配。 */
-  --card-stage-bg: color-mix(in srgb, var(--theme-accent) 4%, var(--surface-raised));
+  /* 旗舰卡片与展示舞台共享氛围层：保持克制中性，避免暗色预览框泛紫蓝。 */
+  --project-cover-grid: color-mix(in srgb, var(--theme-accent) 9%, transparent);
+  --project-cover-bg: color-mix(in srgb, var(--theme-accent) 4%, var(--surface-raised));
+  --card-stage-bg: color-mix(in srgb, var(--theme-accent) 2%, var(--surface-raised));
   --card-stage-glow: radial-gradient(ellipse 78% 72% at 50% 18%, color-mix(in srgb, var(--theme-accent) 13%, transparent), transparent 74%);
   --card-stage-grid: radial-gradient(circle, color-mix(in srgb, var(--text) 14%, transparent) 1px, transparent 1px);
   --card-watermark: color-mix(in srgb, var(--text) 5.5%, transparent);
@@ -647,9 +751,6 @@ success/warning/error 等语义状态保持不变，避免配色切换改变状�
   --card-wash-error: radial-gradient(ellipse 92% 76% at 100% 0%, color-mix(in srgb, var(--error) 11%, transparent), transparent 70%);
   --card-floating-chip-bg: color-mix(in srgb, var(--surface-canvas) 82%, transparent);
   --card-floating-chip-border: color-mix(in srgb, var(--border-strong) 80%, transparent);
-  /* 选区跟随当前 palette 的强调色混合。纯 selected-bg 灰在深色底上几乎看不出，
-  选中文字很难辨认；浅色 30%、深色 44% 让两种底都明显可见。 */
-  --selection: color-mix(in srgb, var(--theme-accent) 30%, var(--surface));
   --selection-text: var(--text);
   --brand: var(--text);
   --on-brand: var(--bg);
@@ -668,7 +769,9 @@ success/warning/error 等语义状态保持不变，避免配色切换改变状�
   --message-bg: var(--surface-soft);
   --message-border: var(--border);
   /* 壁纸直接平铺于窗口底层，不改变布局结构；侧边栏与内容面板的透明度由 --background-surface-opacity 统一控制。 */
+  --wallpaper-chrome: color-mix(in srgb, var(--studio-chrome) calc(var(--background-surface-opacity) * 100%), transparent);
   --wallpaper-paper: color-mix(in srgb, var(--studio-background) calc(var(--background-surface-opacity) * 100%), transparent);
+  --wallpaper-inspector: color-mix(in srgb, var(--studio-inspector) calc(var(--background-surface-opacity) * 100%), transparent);
   --wallpaper-card: color-mix(in srgb, var(--studio-surface) calc(var(--background-surface-opacity) * 100%), transparent);
   --background-shell-wash: var(--bg);
   /* 外壳遮挡层：直接画在滚动容器背景上，避免 ::before 只覆盖第一个视口。 */
@@ -679,6 +782,8 @@ success/warning/error 等语义状态保持不变，避免配色切换改变状�
    * borders and secondary labels retain enough contrast in both themes. */
   --data-accent-muted: var(--text);
   --data-cell-border: color-mix(in srgb, var(--border) 62%, transparent);
+  --chart-secondary: color-mix(in srgb, var(--accent) 54%, var(--on-accent));
+  --chart-ink: color-mix(in srgb, var(--accent) 24%, var(--text));
   --data-level-1: color-mix(in srgb, var(--accent) 20%, var(--surface-soft));
   --data-level-2: color-mix(in srgb, var(--accent) 42%, var(--surface-soft));
   --data-level-3: color-mix(in srgb, var(--accent) 68%, var(--surface-soft));
@@ -697,9 +802,9 @@ success/warning/error 等语义状态保持不变，避免配色切换改变状�
   --shadow-composer: none;
   --shadow-control: none;
   --shadow-thumb: none;
-  --shadow-float: 0 1px 3px var(--shadow-color);
-  --shadow-popover: 0 5px 16px var(--shadow-deep), 0 1px 3px var(--shadow-color);
-  --shadow-dialog: 0 10px 30px var(--shadow-deep), 0 2px 5px var(--shadow-color);
+  --shadow-float: 0 1px 2px var(--shadow-color);
+  --shadow-popover: 0 10px 28px var(--shadow-deep), 0 2px 6px var(--shadow-color);
+  --shadow-dialog: 0 18px 46px var(--shadow-deep), 0 4px 12px var(--shadow-color);
   --shadow-drawer: -12px 0 40px var(--shadow-color);
   --loading-gradient: linear-gradient(90deg, var(--transparent), var(--loading), var(--transparent));
   --track-gradient: linear-gradient(180deg, var(--transparent), var(--border) 12%, var(--border) 88%, var(--transparent));
@@ -740,7 +845,7 @@ success/warning/error 等语义状态保持不变，避免配色切换改变状�
 
   /* 克制工作流光与思考强度拖杆默认色板（跟随主题强调色并提亮高光过渡）。 */
   --glow-c1: var(--theme-accent);
-  --glow-c2: color-mix(in srgb, var(--theme-accent) 72%, var(--on-button));
+  --glow-c2: color-mix(in srgb, var(--theme-accent) 72%, var(--paper-white));
   --glow-c3: color-mix(in srgb, var(--theme-accent) 78%, var(--glow-aurora-3));
   --glow-halo: color-mix(in srgb, var(--theme-accent) 22%, transparent);
   --glow-wash: color-mix(in srgb, var(--theme-accent) 6%, transparent);
@@ -1309,4 +1414,14 @@ success/warning/error 等语义状态保持不变，避免配色切换改变状�
   --terminal-bright-magenta: #907aa9;
   --terminal-bright-cyan: #d7827e;
   --terminal-bright-white: #575279;
+}
+
+/* Paper cutouts in the capability library. Keep ink legible independently of the accent. */
+:root {
+  --library-pencil: #dc542d;
+  --library-paper: #f7ecdc;
+  --library-ink: #28231f;
+  --library-print: #fffaf2;
+  --library-rule: color-mix(in srgb, var(--library-ink) 18%, transparent);
+  --library-wash: color-mix(in srgb, var(--accent) 5%, var(--surface-raised));
 }

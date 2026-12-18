@@ -158,10 +158,7 @@ export function AppearanceSettings({
     <div className="settings-preference-page general-settings-page">
       <SettingsPageHeader
         className="general-page-header"
-        iconPosition="end"
-        iconName="appearance"
         title="外观"
-        meta="明暗主题、强调色、字体与动效。"
       />
 
       <div className="settings-preference-groups general-settings">
@@ -170,7 +167,7 @@ export function AppearanceSettings({
           <ThemeModePicker value={preferences.theme} onChange={(value) => onChange('theme', value)} />
 
           <SettingRow label="强调色">
-            <div className="general-swatch-grid" role="radiogroup" aria-label="强调色">
+            <div className="general-swatch-grid general-palette-grid" role="radiogroup" aria-label="强调色">
               {PALETTE_PRESETS.map((preset) => (
                 <label
                   key={preset.id}
@@ -202,6 +199,7 @@ export function AppearanceSettings({
                 { value: 'compact', label: '紧凑' },
                 { value: 'standard', label: '标准' },
                 { value: 'soft', label: '柔和' },
+                { value: 'rounded', label: '圆润' },
               ]}
             />
           </SettingRow>
@@ -362,7 +360,6 @@ export function AppearanceSettings({
           <div className="general-thinking-style-block">
             <div className="general-thinking-subhead">
               <span>运行加载样式</span>
-              <small>统一用于画板卡片、顶栏与流式执行状态</small>
             </div>
             <div className="general-thinking-style-grid" role="radiogroup" aria-label="运行加载样式">
               {LIVE_INDICATOR_STYLES.map((preset) => {
@@ -392,7 +389,6 @@ export function AppearanceSettings({
 
           <SettingRow
             label="减少界面动效"
-            description="关闭过渡缩放与呼吸脉冲动画，保持最克制的静态阅读体验"
           >
             <button
               type="button"
@@ -487,7 +483,7 @@ export function AppearanceSettings({
         <PreferenceGroup title="自定义壁纸" summary={wallpaperSummary} defaultOpen={Boolean(media)}>
           <SettingRow
             label="桌面背景媒体"
-            description={media ? `当前：${media.name}` : '可选：为空间桌面添加图片或视频壁纸'}
+            description={media?.name}
           >
             <div className="appearance-inline-actions">
               <button
@@ -520,7 +516,6 @@ export function AppearanceSettings({
                   <RangeControl
                     id="background-opacity"
                     label="背景浓度"
-                    description="壁纸在底层的可见浓度"
                     value={preferences.backgroundOpacity}
                     onChange={(value) => onChange('backgroundOpacity', value)}
                   />
@@ -534,7 +529,6 @@ export function AppearanceSettings({
                   <RangeControl
                     id="background-blur"
                     label="背景柔化"
-                    description="壁纸高斯模糊柔化程度"
                     value={preferences.backgroundBlur}
                     onChange={(value) => onChange('backgroundBlur', value)}
                   />

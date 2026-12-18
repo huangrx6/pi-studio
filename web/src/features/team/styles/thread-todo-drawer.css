@@ -98,7 +98,8 @@
   display: block;
   height: 100%;
   background: var(--accent);
-  transition: width var(--transition);
+  transform-origin: left center;
+  transition: transform var(--transition-fast);
 }
 
 .t2-todo-rail-fill.is-done {
@@ -503,7 +504,7 @@
   padding-top: var(--space-1);
 }
 
-.pi-side-drawer[data-page] .t2-todo-bar,
-.pi-side-drawer[data-page] .t2-todo-scroll {
-  padding-inline: var(--page-inset);
+.pi-side-drawer .t2-todo-bar,
+.pi-side-drawer .t2-todo-scroll {
+  padding-inline: var(--panel-inset);
 }

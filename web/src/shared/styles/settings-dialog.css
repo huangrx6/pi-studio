@@ -16,7 +16,7 @@ dialog.settings-dialog .dialog-body {
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
-  padding: var(--space-4) var(--space-6);
+  padding: var(--space-4) var(--space-5);
   scroll-padding-block: var(--space-3);
 }
 dialog.settings-dialog .dialog-body:has(> fieldset > .sidebar-confirm-name:only-child) {
@@ -30,25 +30,25 @@ dialog.settings-dialog .dialog-header {
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-3);
-  padding: var(--space-4) var(--space-6);
+  padding: var(--space-2) var(--space-5);
   border-bottom: 1px solid var(--divider);
   background: var(--dialog-surface);
 }
 dialog.settings-dialog .dialog-header > div { min-width: 0; }
-dialog.settings-dialog .dialog-title-row { min-width: 0; min-height: var(--control-sm); align-items: center; }
+dialog.settings-dialog .dialog-title-row { min-width: 0; min-height: var(--icon-button); align-items: center; }
 dialog.settings-dialog .dialog-header h2 {
   min-width: 0; margin: 0; overflow-wrap: anywhere;
-  font: var(--font-heading);
+  font: var(--font-subtitle);
 }
-dialog.settings-dialog .dialog-header p { margin: var(--space-1) 0 0; font: var(--font-description); }
+dialog.settings-dialog .dialog-header p { margin: 2px 0 0; font: var(--font-description); }
 dialog.settings-dialog .dialog-header > .icon-button {
-  flex: none; width: var(--settings-icon-hit); height: var(--settings-icon-hit); margin: 0;
+  flex: none; width: var(--icon-button); height: var(--icon-button); margin: 0;
 }
 dialog.settings-dialog .dialog-footer {
   flex: none;
   margin-top: 0;
   flex-wrap: wrap;
-  padding: var(--space-3) var(--space-6) var(--space-4);
+  padding: var(--space-2) var(--space-5);
   border-top: 1px solid var(--divider);
   background: var(--dialog-surface);
 }
@@ -60,33 +60,6 @@ dialog.settings-dialog .dialog-footer {
   border-radius: var(--radius-control);
   font-size: var(--text-label);
   font-weight: var(--weight-medium);
-}
-.settings-dialog .dialog-footer > .settings-outline {
-  border: 1px solid var(--border-strong);
-  background: var(--control-bg);
-  color: var(--text);
-}
-.settings-dialog .dialog-footer > .settings-outline:hover:not(:disabled) {
-  border-color: var(--border-hover);
-  background: var(--control-hover-bg);
-  color: var(--text);
-}
-.settings-dialog .dialog-footer > .settings-save:where(:not(.danger-button)) {
-  border: 1px solid var(--button-bg);
-  background: var(--button-bg);
-  color: var(--on-button);
-}
-.settings-dialog .dialog-footer > .settings-save:hover:not(:disabled, .danger-button) {
-  border-color: var(--button-bg);
-  background: var(--button-bg);
-  color: var(--on-button);
-  opacity: 0.88;
-}
-.settings-dialog .dialog-footer > .settings-save:disabled {
-  border-color: var(--divider);
-  background: var(--surface-raised);
-  color: var(--disabled-text);
-  opacity: 1;
 }
 .settings-dialog .dialog-footer-hint .settings-outline {
   min-height: var(--control-sm);
@@ -105,7 +78,7 @@ dialog.settings-dialog .dialog-footer {
 }
 .settings-dialog .dialog-footer-hint { flex: 1 1 200px; font: var(--font-description); overflow-wrap: anywhere; }
 .settings-dialog .dialog-error {
-  margin: 0 var(--space-6) var(--space-3);
+  margin: 0 var(--space-5) var(--space-3);
   max-height: 20dvh;
   overflow: auto;
   overscroll-behavior: contain;
@@ -126,7 +99,7 @@ dialog.settings-dialog[data-layout="page"] {
   max-height: min(88dvh, 920px);
   margin: auto;
   padding: 0;
-  border: 1px solid var(--border);
+  border: 1px solid var(--studio-panel-border);
   border-radius: var(--radius-panel);
   background: var(--dialog-surface);
   box-shadow: var(--shadow-dialog);
@@ -141,22 +114,20 @@ dialog.settings-dialog[data-layout="page"] > form {
   background: transparent;
 }
 dialog.settings-dialog[data-layout="page"] :is(.dialog-header, .dialog-body, .dialog-footer) {
-  padding-inline: var(--space-7);
+  padding-inline: var(--space-6);
 }
 dialog.settings-dialog[data-layout="page"] .dialog-header {
-  padding-top: var(--space-5);
-  padding-bottom: var(--space-4);
+  padding-block: var(--space-2);
 }
 dialog.settings-dialog[data-layout="page"] .dialog-body {
   padding-top: var(--space-4);
-  padding-bottom: var(--space-5);
-}
-dialog.settings-dialog[data-layout="page"] .dialog-footer {
-  padding-top: var(--space-4);
   padding-bottom: var(--space-4);
 }
+dialog.settings-dialog[data-layout="page"] .dialog-footer {
+  padding-block: var(--space-2);
+}
 dialog.settings-dialog[data-layout="page"] .dialog-error {
-  margin-inline: var(--space-7);
+  margin-inline: var(--space-6);
 }
 dialog.detail-overlay[data-page] {
   inset: 0; width: 100%; height: 100%; max-width: none; max-height: none;
@@ -170,7 +141,7 @@ dialog.detail-overlay[data-page] > .detail-dialog > :is(.detail-header,.detail-b
   padding-inline: max(var(--space-5), calc((100% - 960px) / 2));
 }
 dialog.detail-overlay[data-page] > .detail-dialog > .detail-header {
-  min-height: max(54px, calc(44px / var(--window-zoom, 1)));
+  min-height: max(var(--header-height), calc(44px / var(--window-zoom, 1)));
   padding-inline-start: max(
     var(--space-5),
     calc(var(--space-3) + var(--traffic-light-gutter, 0px)),

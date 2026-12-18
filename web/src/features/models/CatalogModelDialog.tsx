@@ -1,3 +1,4 @@
+import { LoadingState } from '../../shared/ui/LoadingState';
 import { useContext, useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
 import { Check, RefreshCw } from 'lucide-react';
 import { errorText } from '../../shared/lib/error-text';
@@ -227,7 +228,7 @@ export function CatalogModelDialog({ selection, disabled, deferredNotice, onChoo
         )}
         <button type="button" className="thread-picker-refresh" aria-label="刷新模型目录" title={loadModels ? '重新读取引擎和模型目录' : '刷新已配置的模型和能力信息'}
           onClick={refresh} aria-busy={refreshing} disabled={loading || refreshing || saving || !!pendingId}>
-          <RefreshCw size={14} />
+          <RefreshCw size={14} className={refreshing ? 'spin' : undefined} />
         </button>
       </div>
     )}
@@ -261,7 +262,7 @@ export function CatalogModelDialog({ selection, disabled, deferredNotice, onChoo
           {following && <Check size={15} className="thread-picker-follow-check" aria-hidden="true" />}
         </button>
       )}
-      {catalogError ? <p role="alert">{catalogError}</p> : loading ? <p role="status">正在读取模型…</p>
+      {catalogError ? <p role="alert">{catalogError}</p> : loading ? <p><LoadingState>正在读取模型…</LoadingState></p>
         : !models.length && !customId ? <p>{executor?.remote ? '可在搜索框输入远程模型 ID。'
           : loadModels ? '引擎未返回模型列表，可在搜索框输入模型 ID。' : '请先在模型设置中启用模型。'}</p>
         : !visible.length && !customId ? <p>未找到匹配的模型</p>

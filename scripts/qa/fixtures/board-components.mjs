@@ -66,6 +66,16 @@ export async function checkComponents(page, project, shot) {
   await page.evaluate(() => document.documentElement.dataset.theme = 'dark');
 }
 
+// Keep the streaming prefix and final answer independent of the production prompt.
+export const partialSearchExample = `root = Card([hdr, sections])
+hdr = CardHeader("笔记搜索按相关度优先")
+sections = SectionBlock([behavior, exception, checks, files], false)
+behavior = SectionItem("behavior", "排序如何变化", [TextContent("相关度相同时，最近编辑的笔记排在前面。")])
+exception = SectionItem("exception", "例外", [TextContent("标题完全匹配的结果仍然优先。")])
+`;
+export const searchExample = partialSearchExample + `checks = SectionItem("checks", "验证情况", [MarkDownRenderer("- 同名笔记排序测试已通过。\\n- 未在离线模式下验证。")])
+files = SectionItem("files", "相关文件", [TextContent("search.ts 负责排序，search.test.ts 覆盖同名笔记。")])`;
+
 export const reportExample = `root = Card([CardHeader("同步失败，导出仍缺少样本"),report])
 report = CheckReport("离线验收",[a,b,c,d])
 a = CheckItem("离线读取","passed","成功返回上次快照。")

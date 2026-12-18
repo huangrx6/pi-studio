@@ -1,5 +1,5 @@
 import { PathLabel } from '../../shared/files/PathLabel';
-import { FolderOpen, Globe2, Plus, Trash2, X } from 'lucide-react';
+import { FolderOpen, Globe2, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import { useActionConfirmation } from '../../shared/ui/ConfirmDialog';
 import { DetailDialog } from '../../shared/ui/DetailDialog';
@@ -67,13 +67,8 @@ export function PluginSources({ onClose, onChanged }: { onClose: () => void; onC
   }
 
   return <>
-    <DetailDialog side label="插件源" className="plugin-package-dialog" onClose={onClose} dismissable={!busy}>{(close, tools) => <>
-      <header className="detail-header">
-        <div className="detail-heading"><span className="detail-icon"><Globe2 aria-hidden="true" /></span>
-          <div><h2>插件源</h2><p>选择在插件目录中显示的来源。</p></div>
-        </div>
-        {tools}<button type="button" className="icon-button" disabled={busy} aria-label="关闭" onClick={close}><X aria-hidden="true" /></button>
-      </header>
+    <DetailDialog side icon={Globe2} layout="form" closeLabel="关闭" label="插件源" className="plugin-package-dialog" onClose={onClose} dismissable={!busy}>{(close) => <>
+      <div className="panel-meta">选择在插件目录中显示的来源。</div>
       <div className="detail-body plugin-package-body">
         {sources ? <ul className="plugin-source-list" aria-label="已配置的来源">
           {sources.map(source => <li key={source.id}>

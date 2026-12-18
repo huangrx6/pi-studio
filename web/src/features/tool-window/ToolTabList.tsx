@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { motionEnabled } from '../../shared/lib/motion';
 import { Bot, Globe, X } from 'lucide-react';
 import { ScrollableTabList } from '../../shared/ui/ScrollableTabList';
 import type { AgentTabStateProjection, ToolTab } from '../../types/tool-window';
@@ -63,7 +64,7 @@ export function ToolTabList({
   useLayoutEffect(() => {
     const previous = previousTabs.current;
     previousTabs.current = tabs;
-    const allowMotion = typeof matchMedia !== 'function' || !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const allowMotion = motionEnabled();
     if (visible && active && !previous.some(tab => tab.id === active) && allowMotion) {
       activeSlot.current?.classList.add('is-entering');
     }

@@ -1,3 +1,4 @@
+import { LoadingState } from '../../shared/ui/LoadingState';
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { BoardWidget } from './board-v2';
 import './styles/board-widget.css';
@@ -142,7 +143,7 @@ function Preview({ widget, fallback, onSelect, fitWidth, onMeasureHeight, pannin
         height: rawHeight,
         transform: `translate(-50%, -50%) scale(${scale})`,
       } : { height: rawHeight }} />}
-    {!height && !fitWidth && <span role="status">正在加载交互演示…</span>}
+    {!height && !fitWidth && <span><LoadingState>正在加载交互演示…</LoadingState></span>}
   </div>;
 }
 

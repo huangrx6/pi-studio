@@ -1,3 +1,4 @@
+import { LoadingState } from '../../shared/ui/LoadingState';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { BoardCardActionEvent, BoardCardState, BoardHtmlCard } from './board-v2';
 import './styles/board-widget.css';
@@ -344,7 +345,7 @@ function PersistentHtmlCard({
         />
       )}
       {!height && !fitWidth && (inlineReading
-        ? <div>{fallback}</div> : <span role="status">正在加载智能卡片…</span>)}
+        ? <div>{fallback}</div> : <span><LoadingState>正在加载智能卡片…</LoadingState></span>)}
     </div>
   );
 }

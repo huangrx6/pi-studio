@@ -26,6 +26,8 @@ import { SkillHub } from '../../../web/src/features/skills/SkillHub';
 import WorktreesDialog from '../../../web/src/features/git/WorktreesDialog';
 import { PanelProvider, PanelOutlet } from '../../../web/src/shared/ui/PanelDock';
 import { ToastProvider } from '../../../web/src/shared/ui/Toast';
+import GitCommitDiffDialog from '../../../web/src/features/git/GitCommitDiffDialog';
+import '../../../web/src/features/git/styles/statusbar-git-chip.css';
 import { SideDrawer } from '../../../web/src/shared/ui/SideDrawer';
 import { TeamThreadDiffView } from '../../../web/src/features/team/TeamThreadDiffView';
 import { TeamThreadInspector } from '../../../web/src/features/team/TeamThreadInspector';
@@ -39,6 +41,7 @@ import { PlanDetailDrawer } from '../../../web/src/features/plans/PlanDetailDraw
 import '../../../web/src/features/plans/styles/plans.css';
 import { PlanEditor } from '../../../web/src/features/plans/PlanEditor';
 import { PlanRuns } from '../../../web/src/features/plans/PlanRuns';
+import { ThreadRequestEventsDrawer } from '../../../web/src/features/usage/ThreadRequestEventsDrawer';
 import { RequestEventDetailDrawer } from '../../../web/src/features/usage/RequestEventDetailDrawer';
 import { PluginDetail } from '../../../web/src/features/plugins/PluginDetails';
 import { PluginSources } from '../../../web/src/features/plugins/PluginSources';
@@ -111,7 +114,16 @@ fixture.piApi = {
   gitWorkspaceStatus: async () => ({ available: true, worktrees, worktree: worktrees[0] }),
   skillHub: async () => ({ catalogs: [], sources: await fixture.piApi.pluginSources() }),
   planPreview: async () => now + 3600000,
-  planHistory: async () => ({ items: [run], cursor: null }),
+  planHistory: async () => ({ items: [96, 52, 66, 117, 130, 36, 68, 70, 58, 96, 73, 49].map((seconds, index) => ({
+    ...run, id: 'run-' + index, startedAt: now - index * 86400000 - seconds * 1000,
+    finishedAt: now - index * 86400000, queuedAt: now - index * 86400000 - seconds * 1000 - 1000,
+    status: index === 3 ? 'failed' : 'succeeded',
+  })), cursor: null }),
+  onRequestEventRecorded: () => noop,
+  usageRequestEvents: async () => ({
+    displayCurrency: 'USD', usdToCnyRate: 7.2, totalCount: 2,
+    items: [event, { ...event, requestId: 'retry', sourceKind: 'subagent', attempt: 2, outcome: 'failed' }],
+  }),
   usageTurnRequests: async () => ({ items: rounds.map(r => ({ ...event, requestId: r.id })) }),
   pluginSources: async () => providers.map(p => ({ ...p, location: longPath + '/' + p.id, type: 'directory', itemCount: 3, enabled: true })),
   browserDownloads: async () => ({ downloads: files.map(f => ({ id: f.path, filename: f.path, state: 'completed', url: 'https://example.org/' + f.path })) }),
@@ -129,6 +141,7 @@ const cases = {
   editor: <PlanEditor {...common} initial={{name: run.name, prompt: run.prompt}} quick workspaces={[]} currentWorkspace={workspace} />,
   shortcuts: <AppDialogs {...common} confirmation={{}} extensions={{}} updates={{}} mcp={{}} skills={{}} shortcuts={{open: true, close: noop}} />,
   publishers: <PublisherTrustSettings />,
+  commit: <GitCommitDiffDialog {...common} cwd={workspace} commit={{hash: 'abc1234def', message: '整理记录视图', author: 'Studio', date: new Date(now).toISOString(), files: files.map(file => ({code:'M', path: file.path}))}} />,
   worktrees: <WorktreesDialog {...common} cwd={workspace} activeCwd={worktrees[0].path} title="管理工作树" />,
   remotes: <RemoteWorkspaceBrowserDrawer {...common} workspace={{name: '项目文件', hostName: host.name, remotePath: workspace, id: 'test'}} />,
   directories: <InstalledSkills {...common} skills={[]} paths={paths} errors={[]} />,
@@ -140,6 +153,7 @@ const cases = {
   changes: <TeamThreadInspector {...common} thread={{...thread, title: '审查当前项目中未使用的文件和代码'}} children={[]} blackboard={[]} diff={fileDiff(manyFiles)} onJumpToFile={path => fixture.selectedPath = path} />,
   mixed: <TeamThreadInspector {...common} thread={thread} children={[]} blackboard={blackboard} diff={fileDiff(manyFiles)} />,
   requests: <TeamTurnRequestsDrawer {...common} target={{ eventId: 'e', conversationId: 'c' }} />,
+  threadCalls: <ThreadRequestEventsDrawer {...common} threadId="demo" threadTitle="演示线程" />,
   request: <RequestEventDetailDrawer {...common} event={event} displayCurrency="USD" usdToCnyRate={7.2} />,
   decisions: <NeedsYouModal {...common} />,
   preset: <TeamBotDetailDrawer {...common} bot={bot} />,
@@ -149,7 +163,7 @@ const cases = {
   host: <RemoteHostDrawer {...common} host={host} hosts={[host]} />,
   plan: <PlanDetailDrawer {...common} plan={{ ...run, readRoots: [longPath], retentionCount: 20, retentionDays: 30, retentionMaxMb: 512, schedule: { kind: 'interval', minutes: 60 }, nextAt: now + 3600000, status: 'active' }} index={0} total={2} />,
   report: <PlanRuns {...common} filter="" revision={1} />,
-  plugin: <SideDrawer label="插件" className="plugin-detail-drawer" customHeader onClose={noop}><PluginDetail {...common} item={plugin} installed={plugin} /></SideDrawer>,
+  plugin: <SideDrawer label="插件" title={plugin.name} layout="list" className="plugin-detail-drawer" onClose={noop}><PluginDetail {...common} item={plugin} installed={plugin} /></SideDrawer>,
   registry: <PluginSources {...common} />,
   downloads: <BrowserLibraryDialog {...common} view="downloads" />,
   history: <BrowserLibraryDialog {...common} view="history" />,
@@ -164,6 +178,10 @@ fixture.examples = Object.keys(cases);
 // Commit before the runner measures the drawer, even when both cases have identical controls.
 fixture.showPanel = (name: keyof typeof cases) => flushSync(() => root.render(
   <ToastProvider><PanelProvider key={name}><div className="app"><div className="spatial-shell">
-    <div className="spatial-workspace">{cases[name]}<PanelOutlet /></div>
+    <div className="spatial-stage">
+      <header className="spatial-header" />
+      <div className="spatial-workspace">{cases[name]}</div>
+      <PanelOutlet />
+    </div>
   </div></div></PanelProvider></ToastProvider>,
 ));

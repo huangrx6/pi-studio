@@ -1,12 +1,14 @@
+import { LoadingIndicator } from '../../shared/ui/LoadingState';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { SettingsEmptyState } from '../../shared/settings/SettingsEmptyState';
 import {
-  AlertTriangle,
-  Bell,
+  ArrowUpRight,
   BellRing,
   Bot,
   CalendarClock,
   CheckCheck,
   ChevronRight,
+  CircleAlert,
   ExternalLink,
   EyeOff,
   Globe,
@@ -15,7 +17,6 @@ import {
   Moon,
   Send,
   Server,
-  Settings,
   Terminal,
   Trash2,
   UsersRound,
@@ -47,8 +48,8 @@ const COMPLETED_MODE_OPTIONS: ReadonlyArray<{ value: NotificationCompletedMode; 
 ];
 
 const FOCUS_MODE_OPTIONS: ReadonlyArray<{ value: NotificationFocusSuppressionMode; label: string }> = [
-  { value: 'active-item', label: '按会话 / 终端' },
-  { value: 'window', label: '整个主窗口' },
+  { value: 'active-item', label: '当前会话或终端' },
+  { value: 'window', label: '整个窗口' },
 ];
 
 let cachedSnapshot: NotificationsSnapshot | null = null;
@@ -306,7 +307,7 @@ export function NotificationSettings({
 
   const urgentSoundOptions = useMemo<SelectOption[]>(
     () => [
-      { value: 'same', label: '跟随常规提示音', description: '与普通通知使用相同音效' },
+      { value: 'same', label: '跟随常规提示音' },
       ...soundOptions,
     ],
     [soundOptions],
@@ -335,9 +336,52 @@ export function NotificationSettings({
     <div className="settings-preference-page nf-settings">
       <SettingsPageHeader
         title="通知"
-        iconPosition="end"
-        iconName="notifications"
-        meta="智能体、终端、定时计划、团队协作与系统健康的桌面通知。"
+        meta={snapshot && prefs && status && (
+          <div className="nf-command-lead">
+            <span className={`nf-live-dot${prefs.enabled && status.supported ? (quietHoursNow ? ' is-quiet' : ' is-on') : ''}`} aria-hidden="true" />
+            <span>
+              {!prefs.enabled
+                ? '已停用'
+                : enabledSourceCount === 0
+                  ? '所有设备已静音'
+                  : quietHoursNow
+                    ? `免打扰中（${prefs.quietHoursStart}–${prefs.quietHoursEnd}）`
+                    : `${prefs.suppressWhenFocused
+                      ? (prefs.focusSuppressionMode === 'active-item' ? '当前会话或终端静音' : '窗口在前台时静音')
+                      : '始终提醒'} · ${activeSoundLabel}`}
+            </span>
+          </div>
+        )}
+        actions={snapshot && prefs && status && (
+          <div className="nf-command-actions">
+            {(isMac || platform === 'win32') && (
+              <button type="button" className="settings-outline" onClick={() => void openSystemSettings()}>
+                <ExternalLink aria-hidden="true" />
+                系统设置
+              </button>
+            )}
+            <button
+              type="button"
+              className="settings-outline"
+              aria-disabled={Boolean(testingKind)}
+              aria-busy={testingKind === 'input'}
+              onClick={() => void sendTest('input')}
+            >
+              {testingKind === 'input' ? <LoadingIndicator /> : <BellRing aria-hidden="true" />}
+              测试审批
+            </button>
+            <button
+              type="button"
+              className="settings-save"
+              aria-disabled={Boolean(testingKind)}
+              aria-busy={testingKind === 'completed'}
+              onClick={() => void sendTest('completed')}
+            >
+              {testingKind === 'completed' ? <LoadingIndicator /> : <Send aria-hidden="true" />}
+              发送测试通知
+            </button>
+          </div>
+        )}
       />
 
       {!snapshot && loading && (
@@ -357,85 +401,36 @@ export function NotificationSettings({
           {showPermissionWarning && (
             <div className="nf-permission-banner" role="alert">
               <div className="nf-permission-copy">
-                <AlertTriangle aria-hidden="true" />
+                <CircleAlert aria-hidden="true" />
                 <div>
-                  <strong>{isMac ? 'macOS 未送达 Weave 的通知' : '系统未能送达 Weave 的通知'}</strong>
+                  <strong>{status.supported ? '通知未送达' : '当前系统不支持桌面通知'}</strong>
                   <p>{status.lastError || '请在系统设置中为 Weave 开启允许通知，或关闭当前免打扰模式。'}</p>
                 </div>
               </div>
-              <button type="button" className="settings-save nf-system-btn" onClick={() => void openSystemSettings()}>
-                <Settings aria-hidden="true" />
+              <button type="button" className="nf-permission-link" onClick={() => void openSystemSettings()}>
                 打开系统设置
+                <ArrowUpRight aria-hidden="true" />
               </button>
             </div>
           )}
 
-          {/* 顶部快捷状态栏 */}
-          <div className="settings-preference-card nf-command-bar" role="region" aria-label="通知快捷操作">
-            <div className="nf-command-lead">
-              <span className={`nf-live-dot${prefs.enabled && status.supported ? (quietHoursNow ? ' is-quiet' : ' is-on') : ''}`} aria-hidden="true" />
-              <strong>桌面通知</strong>
-              <span>
-                {!prefs.enabled
-                  ? '已停用'
-                  : enabledSourceCount === 0
-                    ? '所有来源主机均已静音'
-                    : quietHoursNow
-                      ? `免打扰中（${prefs.quietHoursStart}–${prefs.quietHoursEnd}）`
-                      : `${prefs.suppressWhenFocused
-                        ? (prefs.focusSuppressionMode === 'active-item' ? '按会话智能抑制' : '窗口聚焦抑制')
-                        : '始终提醒'} / ${activeSoundLabel}`}
-              </span>
-            </div>
-            <div className="nf-command-actions">
-              {(isMac || platform === 'win32') && (
-                <button type="button" className="nf-ghost-btn" onClick={() => void openSystemSettings()}>
-                  <ExternalLink aria-hidden="true" />
-                  系统设置
-                </button>
-              )}
-              <button
-                type="button"
-                className="nf-ghost-btn"
-                disabled={Boolean(testingKind)}
-                onClick={() => void sendTest('input')}
-              >
-                <BellRing aria-hidden="true" />
-                {testingKind === 'input' ? '发送中…' : '测试审批'}
-              </button>
-              <button
-                type="button"
-                className="settings-save"
-                disabled={Boolean(testingKind)}
-                onClick={() => void sendTest('completed')}
-              >
-                <Send aria-hidden="true" />
-                {testingKind === 'completed' ? '发送中…' : '发送测试通知'}
-              </button>
-            </div>
-          </div>
-
           {/* 1. 核心事件提醒 */}
-          <PreferenceGroup title="事件提醒" description="选择需要推送系统桌面通知的后台事件类型。">
-            <PreferenceRow
-              title="启用通知"
-              description="后台事件的本机系统通知总开关"
-              control={(
-                <Toggle
-                  checked={prefs.enabled}
-                  label="启用通知"
-                  onChange={(checked) => void patch({ enabled: checked }, checked ? '已启用桌面通知' : '已停用桌面通知')}
-                />
-              )}
-            />
+          <PreferenceGroup title="桌面通知"
+            actions={
+              <Toggle
+                checked={prefs.enabled}
+                label="启用通知"
+                onChange={(checked) => void patch({ enabled: checked }, checked ? '已启用桌面通知' : '已停用桌面通知')}
+              />
+            }
+          >
             <PreferenceRow
               title={(
                 <span className="nf-row-title">
                   <Bot aria-hidden="true" />
-                  智能体任务完成
+                  任务完成或出错
                 </span>
               )}
-              description="智能体完成本轮工作或运行出错时推送通知"
               control={(
                 <div className="nf-inline-control">
                   {prefs.agentCompleted && (
@@ -450,7 +445,7 @@ export function NotificationSettings({
                   <Toggle
                     checked={prefs.agentCompleted}
                     disabled={!prefs.enabled}
-                    label="智能体任务完成"
+                    label="任务完成或出错"
                     onChange={(checked) => void patch({ agentCompleted: checked })}
                   />
                 </div>
@@ -458,29 +453,27 @@ export function NotificationSettings({
             />
             <PreferenceRow
               title={(
-                <span className="nf-row-title">
+                <span className="nf-row-title" title="工具权限、电脑操控授权和待回复的问题会优先提醒。">
                   <HelpCircle aria-hidden="true" />
-                  智能体需要输入与审批
+                  等待回复或审批
                 </span>
               )}
-              description="智能体请求工具权限、桌面操控授权或提出问题等待回复时高优先级提醒"
               control={(
                 <Toggle
                   checked={prefs.agentNeedsInput}
                   disabled={!prefs.enabled}
-                  label="智能体需要输入与审批"
+                  label="等待回复或审批"
                   onChange={(checked) => void patch({ agentNeedsInput: checked })}
                 />
               )}
             />
             <PreferenceRow
               title={(
-                <span className="nf-row-title">
+                <span className="nf-row-title" title="后台终端响铃时提醒，连续响铃自动合并。">
                   <Terminal aria-hidden="true" />
                   终端响铃
                 </span>
               )}
-              description="后台或未聚焦终端输出响铃字符（BEL）时推送通知，自动合并防刷屏"
               control={(
                 <Toggle
                   checked={prefs.terminalBell}
@@ -492,42 +485,40 @@ export function NotificationSettings({
             />
             <PreferenceRow
               title={(
-                <span className="nf-row-title">
+                <span className="nf-row-title" title="完成、出错或需要重新确认风险时提醒。">
                   <CalendarClock aria-hidden="true" />
-                  定时计划提醒
+                  定时计划
                 </span>
               )}
-              description="定时计划自动执行完成、出错或需要重新确认风险时发送桌面通知"
               control={(
                 <Toggle
                   checked={prefs.scheduledPlans}
                   disabled={!prefs.enabled}
-                  label="定时计划提醒"
+                  label="定时计划"
                   onChange={(checked) => void patch({ scheduledPlans: checked })}
                 />
               )}
             />
             <PreferenceRow
               title={(
-                <span className="nf-row-title">
+                <span className="nf-row-title" title="有待确认决策或待验收任务时提醒。">
                   <UsersRound aria-hidden="true" />
-                  团队协作指挥台
+                  团队决策与验收
                 </span>
               )}
-              description="多智能体协作出现待确认决策或新待验收任务时提醒"
               control={(
                 <Toggle
                   checked={prefs.teamUpdates}
                   disabled={!prefs.enabled}
-                  label="团队协作指挥台"
+                  label="团队决策与验收"
                   onChange={(checked) => void patch({ teamUpdates: checked })}
                 />
               )}
             />
           </PreferenceGroup>
 
-          {/* 2. 机器与工作区范围 */}
-          <PreferenceGroup title="机器与工作区范围" description="按本机、已配置远程 SSH 主机和隐藏工作区细粒度控制通知来源。">
+          {/* 2. 通知来源 */}
+          <PreferenceGroup title="通知来源">
             <div className="nf-machines-row">
               <button
                 type="button"
@@ -538,9 +529,8 @@ export function NotificationSettings({
                 <div className="nf-machines-copy">
                   <span className="nf-row-title">
                     <Server aria-hidden="true" />
-                    机器与远程主机
+                    本机与远程主机
                   </span>
-                  <p>选择哪些机器（本机或已配置的远程 SSH 主机）可以在这台电脑上显示通知</p>
                 </div>
                 <span className="nf-machines-meta">
                   <span className="nf-count-pill">已启用 {enabledSourceCount} / {sources.length}</span>
@@ -575,15 +565,14 @@ export function NotificationSettings({
               title={(
                 <span className="nf-row-title">
                   <EyeOff aria-hidden="true" />
-                  通知已隐藏或归档的工作区
+                  包含已隐藏或归档的工作区
                 </span>
               )}
-              description="关闭时，已隐藏工作区或归档会话在后台完成时不推送桌面通知"
               control={(
                 <Toggle
                   checked={prefs.notifyHiddenWorkspaces}
                   disabled={!prefs.enabled}
-                  label="通知已隐藏或归档的工作区"
+                  label="包含已隐藏或归档的工作区"
                   onChange={(checked) => void patch({ notifyHiddenWorkspaces: checked })}
                 />
               )}
@@ -591,20 +580,19 @@ export function NotificationSettings({
           </PreferenceGroup>
 
           {/* 3. 声音、抑制与免打扰 */}
-          <PreferenceGroup title="声音与专注保护" description="配置通知警报音、专注时抑制粒度、免打扰时段与隐私脱敏。">
+          <PreferenceGroup title="提示音">
             <PreferenceRow
               title={(
                 <span className="nf-row-title">
                   <Volume2 aria-hidden="true" />
-                  通知声音
+                  常规提示音
                 </span>
               )}
-              description="发送常规桌面通知时播放的警报音效"
               controlClassName="nf-sound-control"
               control={(
                 <div className="nf-sound-picker">
                   <Select
-                    label="通知声音"
+                    label="常规提示音"
                     value={prefs.sound}
                     options={soundOptions}
                     disabled={!prefs.enabled}
@@ -625,13 +613,12 @@ export function NotificationSettings({
               )}
             />
             <PreferenceRow
-              title="审批与出错提示音"
-              description="智能体等待授权、提问或任务异常时可指定更有辨识度的音效"
+              title="审批和错误提示音"
               controlClassName="nf-sound-control"
               control={(
                 <div className="nf-sound-picker">
                   <Select
-                    label="审批与出错提示音"
+                    label="审批和错误提示音"
                     value={prefs.urgentSound}
                     options={urgentSoundOptions}
                     disabled={!prefs.enabled}
@@ -652,14 +639,16 @@ export function NotificationSettings({
                 </div>
               )}
             />
+          </PreferenceGroup>
+
+          <PreferenceGroup title="免打扰">
             <PreferenceRow
-              title="专注时抑制"
-              description="当前已聚焦正在查看的内容时跳过桌面通知，避免重复打扰"
+              title="窗口在前台时静音"
               control={(
                 <Toggle
                   checked={prefs.suppressWhenFocused}
                   disabled={!prefs.enabled}
-                  label="专注时抑制"
+                  label="窗口在前台时静音"
                   onChange={(checked) => void patch({ suppressWhenFocused: checked })}
                 />
               )}
@@ -667,11 +656,10 @@ export function NotificationSettings({
             {prefs.suppressWhenFocused && (
               <div className="nf-nested-row">
                 <PreferenceRow
-                  title="抑制粒度"
-                  description="按会话 / 终端：正在看项目 A 时，后台项目 B 照常提醒；整个主窗口：窗口在前台时全部静音"
+                  title="静音范围"
                   control={(
                     <SegmentedControl
-                      label="抑制粒度"
+                      label="静音范围"
                       value={prefs.focusSuppressionMode}
                       options={FOCUS_MODE_OPTIONS}
                       disabled={!prefs.enabled}
@@ -683,12 +671,11 @@ export function NotificationSettings({
             )}
             <PreferenceRow
               title={(
-                <span className="nf-row-title">
+                <span className="nf-row-title" title="仅静音常规通知，支持跨午夜。">
                   <Moon aria-hidden="true" />
                   免打扰时段
                 </span>
               )}
-              description="在指定时间段内静音常规桌面通知（支持跨午夜时段）"
               control={(
                 <Toggle
                   checked={prefs.quietHoursEnabled}
@@ -701,8 +688,8 @@ export function NotificationSettings({
             {prefs.quietHoursEnabled && (
               <div className="nf-nested-row">
                 <PreferenceRow
-                  title="免打扰时间范围"
-                  description={quietHoursSameTime ? '开始与结束时间相同，免打扰暂不生效' : '在此时间段内自动静默普通通知'}
+                  title="起止时间"
+                  description={quietHoursSameTime ? '开始与结束时间相同，免打扰暂不生效' : undefined}
                   control={(
                     <div className="nf-time-range">
                       <TimePicker
@@ -724,22 +711,24 @@ export function NotificationSettings({
                   )}
                 />
                 <PreferenceRow
-                  title="允许审批与出错突破免打扰"
-                  description="避免长时间后台任务卡在权限审批或报错时被遗漏"
+                  title="审批和出错仍提醒"
                   control={(
                     <Toggle
                       checked={prefs.quietHoursAllowUrgent}
                       disabled={!prefs.enabled}
-                      label="允许审批与出错突破免打扰"
+                      label="审批和出错仍提醒"
                       onChange={(checked) => void patch({ quietHoursAllowUrgent: checked })}
                     />
                   )}
                 />
               </div>
             )}
+          </PreferenceGroup>
+
+          <PreferenceGroup title="通知显示">
             <PreferenceRow
               title="隐私模式"
-              description="隐藏通知横幅里的会话标题、路径与命令摘要，适合投屏或会议场景"
+              description="隐藏会话标题、路径和命令摘要。"
               control={(
                 <Toggle
                   checked={prefs.privacyMode}
@@ -751,7 +740,6 @@ export function NotificationSettings({
             />
             <PreferenceRow
               title={isMac ? 'Dock 未读角标' : '应用未读角标'}
-              description="后台收到新通知时在应用图标上显示未读数字，切回窗口后自动清空"
               control={(
                 <Toggle
                   checked={prefs.dockBadge}
@@ -762,8 +750,7 @@ export function NotificationSettings({
               )}
             />
             <PreferenceRow
-              title={isMac ? '紧急事件 Dock 弹跳' : '紧急事件任务栏闪烁'}
-              description="后台出现待审批请求或运行出错时引起注意"
+              title={isMac ? '审批或出错时弹跳 Dock 图标' : '审批或出错时闪烁任务栏图标'}
               control={(
                 <Toggle
                   checked={prefs.dockBounce}
@@ -776,18 +763,17 @@ export function NotificationSettings({
           </PreferenceGroup>
 
           {/* 4. 系统健康守护 */}
-          <PreferenceGroup title="系统健康提醒" description="低开销巡检磁盘剩余空间与后台浏览器负载，避免工作区异常或内存膨胀。">
+          <PreferenceGroup title="系统提醒">
             <PreferenceRow
               title={(
                 <span className="nf-row-title">
                   <HardDrive aria-hidden="true" />
-                  磁盘空间即将用尽
+                  磁盘空间不足
                   {health && health.diskFreeGb !== null && (
                     <span className="nf-health-pill">剩余 {health.diskFreeGb} GB</span>
                   )}
                 </span>
               )}
-              description="可用磁盘空间低于阈值时提醒你前往存储空间清理旧工作树、附件或缓存"
               control={(
                 <div className="nf-inline-control">
                   {prefs.lowDiskSpace && (
@@ -807,14 +793,14 @@ export function NotificationSettings({
                     </div>
                   )}
                   {onOpenStorage && (
-                    <button type="button" className="nf-ghost-btn" onClick={onOpenStorage}>
+                    <button type="button" className="settings-outline" onClick={onOpenStorage}>
                       清理空间
                     </button>
                   )}
                   <Toggle
                     checked={prefs.lowDiskSpace}
                     disabled={!prefs.enabled}
-                    label="磁盘空间即将用尽"
+                    label="磁盘空间不足"
                     onChange={(checked) => void patch({ lowDiskSpace: checked })}
                   />
                 </div>
@@ -822,15 +808,14 @@ export function NotificationSettings({
             />
             <PreferenceRow
               title={(
-                <span className="nf-row-title">
+                <span className="nf-row-title" title="后台标签页过多且未启用内存节省时提醒。">
                   <Globe aria-hidden="true" />
-                  隐藏的浏览器标签页
+                  后台标签页过多
                   {health && health.totalBrowserTabs > 0 && (
                     <span className="nf-health-pill">后台 {health.hiddenBrowserTabs} 个</span>
                   )}
                 </span>
               )}
-              description="大量后台浏览器标签页保持加载且未开启内存节省时，提示你前往开启内存节省"
               control={(
                 <div className="nf-inline-control">
                   {prefs.hiddenBrowserTabs && (
@@ -850,14 +835,14 @@ export function NotificationSettings({
                     </div>
                   )}
                   {onOpenBrowserSettings && (
-                    <button type="button" className="nf-ghost-btn" onClick={onOpenBrowserSettings}>
+                    <button type="button" className="settings-outline" onClick={onOpenBrowserSettings}>
                       浏览器设置
                     </button>
                   )}
                   <Toggle
                     checked={prefs.hiddenBrowserTabs}
                     disabled={!prefs.enabled}
-                    label="隐藏的浏览器标签页"
+                    label="后台标签页过多"
                     onChange={(checked) => void patch({ hiddenBrowserTabs: checked })}
                   />
                 </div>
@@ -867,15 +852,14 @@ export function NotificationSettings({
 
           {/* 5. 最近通知记录 */}
           <PreferenceGroup
-            title="最近通知记录"
-            description="保留最近 30 条已发出的桌面通知，点击条目可直接跳转回对应会话或页面。"
+            title="最近通知"
             actions={history.length > 0 ? (
               <div className="nf-history-actions">
-                <button type="button" className="nf-ghost-btn" onClick={() => void markAllRead()}>
+                <button type="button" className="settings-outline" onClick={() => void markAllRead()}>
                   <CheckCheck aria-hidden="true" />
                   全部已读
                 </button>
-                <button type="button" className="nf-ghost-btn is-danger" onClick={() => void clearHistory()}>
+                <button type="button" className="settings-outline is-danger" onClick={() => void clearHistory()}>
                   <Trash2 aria-hidden="true" />
                   清空
                 </button>
@@ -883,10 +867,7 @@ export function NotificationSettings({
             ) : undefined}
           >
             {history.length === 0 ? (
-              <div className="nf-history-empty">
-                <Bell aria-hidden="true" />
-                <span>暂无通知记录，后台事件触发后会在此留档以便回看。</span>
-              </div>
+              <SettingsEmptyState variant="inline" bare scene="notifications" title="暂无通知" />
             ) : (
               <ul className="nf-history-list">
                 {history.map((item) => (

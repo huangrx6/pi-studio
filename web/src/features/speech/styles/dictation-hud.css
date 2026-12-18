@@ -149,8 +149,8 @@
 }
 
 .speech-hud-btn.is-primary {
-  border-color: var(--accent);
-  background: var(--accent);
+  border-color: var(--button-border);
+  background: var(--button-bg);
   color: var(--on-button);
 }
 

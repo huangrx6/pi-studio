@@ -1,0 +1,49 @@
+.response-timeline { display: grid; margin: 0; gap: var(--space-2); }
+.response-timeline figcaption, .response-axis {
+  display: flex; justify-content: space-between; align-items: center;
+  color: var(--muted); font: var(--font-description);
+}
+.response-timeline b { color: var(--text); font-weight: var(--weight-medium); }
+.response-track {
+  display: flex; height: 16px; border-radius: var(--radius-inner); overflow: hidden;
+}
+.response-track i:first-child { background: var(--data-level-2); }
+.response-track i:last-child { background: var(--accent); }
+.response-track i:first-child { box-shadow: inset -1px 0 var(--studio-inspector); }
+.response-axis { position: relative; font-size: var(--text-caption); }
+.response-axis span:nth-child(2):not(:last-child) { position: absolute; transform: translateX(-50%); }
+.composition-metric { justify-self: start; align-self: start; }
+.token-composition {
+  display: grid; grid-template-columns: clamp(104px, 34cqi, 140px) minmax(0, 1fr);
+  gap: var(--space-4); align-items: center; padding-block: var(--space-1);
+}
+.token-wheel { position: relative; aspect-ratio: 1; }
+.token-wheel svg { display: block; width: 100%; transform: rotate(-90deg); }
+.token-wheel circle { stroke: var(--slice); stroke-width: 12; cursor: pointer; }
+.token-wheel circle[data-muted] { opacity: .3; }
+.token-wheel > div {
+  position: absolute; inset: 0; display: grid; place-content: center;
+  text-align: center; pointer-events: none; color: var(--muted); font-size: var(--text-caption);
+}
+.token-wheel strong { color: var(--text); font: var(--font-subtitle); font-variant-numeric: tabular-nums; }
+.token-composition [data-part=input] { --slice: var(--accent); }
+.token-composition [data-part=cacheRead] { --slice: var(--chart-secondary); }
+.token-composition [data-part=cacheWrite] { --slice: var(--settings-chart-mid); }
+.token-composition [data-part=output] { --slice: var(--chart-ink); }
+.token-legend { display: grid; gap: var(--space-1); min-width: 0; }
+.token-legend button {
+  display: grid; align-items: center; grid-template-columns: auto 1fr auto; min-width: 0; gap: var(--space-2);
+  text-align: left; color: var(--muted); font: var(--font-description);
+  padding: var(--space-1); border-radius: var(--radius-control);
+}
+.token-legend button[data-current] { background: var(--surface-hover); color: var(--text); }
+.token-legend i { width: 8px; height: 8px; background: var(--slice); border-radius: var(--radius-tag); }
+.token-legend b { color: var(--text); font-weight: var(--weight-medium); font-variant-numeric: tabular-nums; }
+@container breakdown (max-width: 320px) {
+  .token-composition { gap: var(--space-2); }
+  .token-legend button { gap: var(--space-1); }
+}
+@container breakdown (max-width: 268px) {
+  .token-composition { grid-template-columns: minmax(0, 1fr); }
+  .token-wheel { width: 120px; margin-inline: auto; }
+}

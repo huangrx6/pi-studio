@@ -2,7 +2,7 @@ export function PermissionPresetGlyph({ preset, className = 'perm-preset-glyph' 
   preset?: string;
   className?: string;
 }) {
-  return <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+  return <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="var(--icon-stroke)" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d="M12 2.75 4.5 5.75v5.6c0 4.65 3.15 8.55 7.5 9.9 4.35-1.35 7.5-5.25 7.5-9.9v-5.6L12 2.75Z" />
     {preset === 'ask' && <>
       <rect x="9.25" y="11" width="5.5" height="4.25" rx="1" />

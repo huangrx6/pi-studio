@@ -1,3 +1,4 @@
+import { TabIndicator } from '../../shared/ui/TabIndicator';
 import { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, RefreshCw, Search, SquareCheck, Trash2, X } from 'lucide-react';
 import { useActionConfirmation } from '../../shared/ui/ConfirmDialog';
@@ -112,13 +113,12 @@ export function TeamThreadTodoDrawer({
     <SideDrawer
       label="任务清单"
       icon={SquareCheck}
-      expandWidth="reading"
       className="t2-todo-drawer"
       onClose={onClose}
     >
       <div className="t2-todo-shell" id="thread-todo-drawer">
         <div className="t2-todo-bar">
-          <div className="t2-todo-tabs" role="tablist" aria-label="任务清单视图">
+          <div className="t2-todo-tabs panel-tabs" role="tablist" aria-label="任务清单视图">
             <button
               type="button"
               role="tab"
@@ -143,6 +143,7 @@ export function TeamThreadTodoDrawer({
                 <span className="t2-todo-tab-count">{history.length}</span>
               )}
             </button>
+            <TabIndicator />
           </div>
           <button
             type="button"
@@ -152,11 +153,11 @@ export function TeamThreadTodoDrawer({
             disabled={loading}
             onClick={() => void refresh()}
           >
-            <RefreshCw size={13} className={loading ? 't2-spin' : undefined} />
+            <RefreshCw size={13} className={loading ? 'spin' : undefined} />
           </button>
         </div>
 
-        <div className="t2-todo-scroll">
+        <div data-panel-content="" className="t2-todo-scroll">
           {error && (
             <div className="t2-todo-notice" role="alert">
               <span>{error}</span>
@@ -169,7 +170,7 @@ export function TeamThreadTodoDrawer({
                 <div className="t2-todo-rail" aria-hidden="true">
                   <span
                     className={`t2-todo-rail-fill${currentSummary.allDone ? ' is-done' : ''}`}
-                    style={{ width: `${currentSummary.percent}%` }}
+                    style={{ transform: `scaleX(${currentSummary.percent / 100})` }}
                   />
                 </div>
                 <header className="t2-todo-current-head">
@@ -398,7 +399,7 @@ export function TeamThreadTodoDrawer({
                     <div className="t2-todo-more">
                       <button
                         type="button"
-                        className="t2-btn t2-btn-sm"
+                        className="secondary-button t2-btn t2-btn-sm"
                         disabled={loadingMore}
                         onClick={() => void loadMore()}
                       >

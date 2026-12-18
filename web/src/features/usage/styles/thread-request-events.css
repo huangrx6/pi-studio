@@ -2,17 +2,8 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  padding: var(--space-3) var(--space-4);
-  border-bottom: 1px solid var(--divider);
+  padding: 0 var(--panel-inset) var(--space-2);
   flex: none;
-}
-
-.req-thread-topbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  min-width: 0;
 }
 
 .req-thread-title-group {
@@ -108,53 +99,12 @@
   overflow: hidden;
 }
 
-.req-thread-kpis {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--space-2);
-  padding: var(--space-3) var(--space-4) 0;
-  flex: none;
-}
-
-.req-thread-kpi {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--divider);
-  border-radius: var(--radius-control);
-  background: var(--surface-canvas);
-  min-width: 0;
-}
-
-.req-thread-kpi > span {
-  color: var(--faint);
-  font-size: var(--text-caption);
-}
-
-.req-thread-kpi > strong {
-  color: var(--text);
-  font-size: var(--text-label);
-  font-weight: var(--weight-semibold);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.req-thread-kpi > strong em.is-danger {
-  font-style: normal;
-  font-weight: var(--weight-medium);
-  color: var(--error);
-}
-
 .req-thread-filters {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
-  padding: var(--space-3) var(--space-4);
-  border-bottom: 1px solid var(--divider);
+  padding: 0 var(--panel-inset) var(--space-2);
   flex: none;
 }
 
@@ -181,7 +131,6 @@
   padding: 0 28px 0 30px;
   border: var(--field-border-width) solid var(--border);
   border-radius: var(--radius-control);
-  background: var(--surface-canvas);
   color: var(--text);
   font-size: var(--text-caption);
 }
@@ -274,105 +223,7 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: var(--space-3) var(--space-4);
-}
-
-.req-thread-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.req-thread-row {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  width: 100%;
-  padding: var(--space-3);
-  border: 1px solid var(--divider);
-  border-radius: var(--radius-control);
-  background: var(--surface-canvas);
-  color: var(--text);
-  text-align: left;
-  cursor: pointer;
-  transition: border-color var(--transition-fast), background-color var(--transition-fast);
-}
-
-.req-thread-row:hover {
-  border-color: var(--border-hover);
-  background: var(--surface-hover);
-}
-
-.req-thread-row.is-failed {
-  border-color: var(--error-border);
-}
-
-.req-thread-row-top {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-
-.req-thread-row-model {
-  min-width: 0;
-  flex: 0 1 auto;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--text-label);
-  font-weight: var(--weight-semibold);
-  color: var(--text);
-}
-
-.req-thread-source-tag {
-  flex: none;
-  padding: 1px 6px;
-  border-radius: var(--radius-tag);
-  background: var(--surface-subtle);
-  color: var(--muted);
-  font-size: var(--text-caption);
-}
-
-.req-thread-row-time {
-  margin-left: auto;
-  flex: none;
-  color: var(--faint);
-  font-size: var(--text-caption);
-  font-variant-numeric: tabular-nums;
-}
-
-.req-thread-row-meta {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  color: var(--muted);
-  font-size: var(--text-caption);
-  font-variant-numeric: tabular-nums;
-}
-
-.req-thread-row-cost {
-  margin-left: auto;
-  flex: none;
-  font-weight: var(--weight-medium);
-  color: var(--text);
-}
-
-.req-thread-row-cost.is-plan,
-.req-thread-row-cost.is-free,
-.req-thread-row-cost.is-unpriced {
-  color: var(--muted);
-  font-weight: var(--weight-regular);
-}
-
-.req-thread-row-error {
-  margin: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--error);
-  font-size: var(--text-caption);
+  padding: var(--space-3) var(--panel-inset);
 }
 
 .req-thread-state,
@@ -409,4 +260,8 @@
   color: var(--muted);
   font-size: var(--text-caption);
   line-height: var(--leading-normal);
+}
+
+@container studio-detail (max-width: 420px) {
+  .req-thread-back span { display: none; }
 }

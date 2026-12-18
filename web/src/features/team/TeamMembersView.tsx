@@ -488,13 +488,13 @@ export function TeamMembersView({
   onOpenTemplates,
   onOpenSettings,
   embedded = false,
-  tabsSlot,
+  renderToolbar,
 }: {
   workspaces: PiWorkspace[];
   onOpenTemplates?: () => void;
   onOpenSettings?: (page?: SettingsTab) => void;
   embedded?: boolean;
-  tabsSlot?: ReactNode;
+  renderToolbar?: (actions?: ReactNode, count?: number) => ReactNode;
 }) {
   const toast = useToast();
   const confirmation = useActionConfirmation();
@@ -591,7 +591,7 @@ export function TeamMembersView({
     );
     return embedded ? (
       <div className="agents-roles-pane">
-        {tabsSlot && <div className="agents-roles-toolbar"><div className="agents-roles-toolbar-left">{tabsSlot}</div></div>}
+        {renderToolbar?.()}
         {errNode}
       </div>
     ) : (
@@ -601,7 +601,7 @@ export function TeamMembersView({
   if (!overview) {
     return (
       <div className={embedded ? 'agents-roles-pane' : undefined}>
-        {embedded && tabsSlot && <div className="agents-roles-toolbar"><div className="agents-roles-toolbar-left">{tabsSlot}</div></div>}
+        {embedded && renderToolbar?.()}
         <PageLoading onRetry={() => void reload()}>正在读取智能体与引擎…</PageLoading>
       </div>
     );
@@ -872,14 +872,7 @@ export function TeamMembersView({
   if (embedded) {
     return (
       <div className="agents-roles-pane">
-        <div className="agents-roles-toolbar">
-          <div className="agents-roles-toolbar-left">
-            {tabsSlot}
-            <span className="tm-count-pill">{overview.bots.length}</span>
-            {statusPill}
-          </div>
-          <div className="agents-roles-toolbar-actions">{actions}</div>
-        </div>
+        {renderToolbar?.(actions, overview.bots.length)}
         {content}
       </div>
     );

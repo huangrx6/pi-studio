@@ -151,3 +151,16 @@
   padding-inline: var(--space-3);
 }
 .skill-directory-list > div { grid-template-columns: minmax(0, 1fr); }
+
+@container (min-width: 731px) {
+  .installed-skill-list:has(> :nth-child(9)) { grid-template-columns: minmax(0, 1fr); }
+  .installed-skill-list:has(> :nth-child(9)) .resource-row {
+    grid-template-columns: minmax(0, .85fr) minmax(0, 1.25fr) minmax(0, .75fr) auto;
+    grid-template-rows: auto;
+    gap: var(--space-4);
+    align-items: center;
+    padding-block: var(--space-3);
+  }
+  .installed-skill-list:has(> :nth-child(9)) :is(.resource-heading,.installed-skill-copy) { grid-column: auto; }
+  .installed-skill-list:has(> :nth-child(9)) .installed-skill-info { justify-content: end; }
+}

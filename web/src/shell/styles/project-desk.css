@@ -1,0 +1,187 @@
+/* Project navigation uses the same row heights and selection as the other spaces. */
+.project-nav-head {
+  display: flex;
+  align-items: center;
+  margin-bottom: var(--space-1);
+}
+.project-nav .project-nav-head h2 { flex: 1; margin: 0; }
+.studio-sidebar .project-nav .project-nav-head button {
+  flex: none;
+  width: var(--icon-button);
+  height: var(--icon-button);
+  min-height: 0;
+  padding: 0;
+  justify-content: center;
+}
+.project-nav .spatial-state-dot { margin-inline-start: auto; }
+.project-filter-count {
+  margin-inline-start: auto;
+  font-size: var(--text-label);
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.project-nav small, .spatial-folder-title small {
+  flex: none;
+  max-width: 42%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--muted);
+  font: var(--font-description);
+}
+
+.spatial-desk-canvas {
+  padding: calc(var(--studio-titlebar-height) + var(--space-4)) var(--page-padding) var(--space-10);
+}
+.project-desk {
+  max-width: var(--page-list-width);
+  margin-inline: auto;
+  container: project-desk / inline-size;
+}
+.project-desk .spatial-page-hero { margin-bottom: var(--space-5); }
+.project-empty img { width: 144px; height: 108px; object-fit: contain; margin-bottom: var(--space-2); }
+.spatial-folder-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+.spatial-folder-card {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  background: var(--spatial-paper);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  transition: border-color var(--transition-fast);
+}
+.spatial-folder-card:is(:hover, :focus-within) { border-color: var(--border-hover); }
+.spatial-folder-card[aria-busy=true] { opacity: .6; }
+.spatial-folder-open {
+  --inset: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+  padding: 0 0 var(--space-4);
+  overflow: hidden;
+  color: var(--muted);
+  border-radius: inherit;
+  text-align: start;
+}
+.project-cover {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: clamp(100px, 13cqi, 128px);
+  background: var(--project-cover-bg);
+  border-bottom: 1px solid var(--divider);
+}
+.project-cover::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: linear-gradient(var(--project-cover-grid) 1px, var(--transparent) 1px),
+    linear-gradient(90deg, var(--project-cover-grid) 1px, var(--transparent) 1px);
+  background-size: 16px 16px;
+  background-position: center;
+  mask-image: radial-gradient(ellipse, var(--mask-opaque), var(--transparent) 80%);
+}
+.project-cover img {
+  position: absolute;
+  width: 70%;
+  height: 76%;
+  object-fit: contain;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-reduced-motion=true]) .project-cover img { transition: transform var(--motion-expand); }
+  :root:not([data-reduced-motion=true]) .spatial-folder-open:is(:hover, :focus-visible) img { transform: translateY(-3px); }
+}
+.spatial-folder-title, .spatial-folder-footer {
+  width: calc(100% - 2 * var(--inset));
+  margin-inline: var(--inset);
+}
+.spatial-folder-title {
+  margin-top: var(--space-3);
+  color: var(--text);
+  font: var(--font-subtitle);
+  display: flex;
+  gap: var(--space-2);
+  align-items: baseline;
+}
+.spatial-folder-title > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.spatial-folder-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  margin-top: var(--space-1);
+  font: var(--font-description);
+}
+.spatial-folder-footer > span { display: inline-flex; align-items: center; gap: var(--space-1); white-space: nowrap; }
+.spatial-folder-footer time { margin-inline-start: auto; }
+.spatial-folder-card .spatial-folder-delete {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+  color: var(--muted);
+}
+@media (hover: hover) {
+  .spatial-folder-card:not(:hover, :focus-within) .spatial-folder-delete { opacity: 0; pointer-events: none; }
+}
+
+.project-recent { margin-top: var(--space-8); }
+.project-recent h2 {
+  margin: 0 0 var(--space-2);
+  font: var(--font-subtitle);
+  color: var(--text);
+}
+.project-recent-list {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  overflow: hidden;
+  background: var(--spatial-paper);
+}
+.project-recent button {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) 8em 6em auto;
+  gap: var(--space-3);
+  align-items: center;
+  width: 100%;
+  padding: var(--space-3) var(--space-4);
+  text-align: start;
+  color: var(--muted);
+  font: var(--font-label);
+  transition: background-color var(--transition-fast);
+}
+.project-recent button + button { border-top: 1px solid var(--divider); }
+.project-recent button:is(:hover, :focus-visible) { background: var(--nav-hover-bg); }
+.project-recent button:focus-visible { outline-offset: -2px; }
+.project-recent button > img { width: 40px; height: 36px; object-fit: contain; }
+.project-recent button > svg { width: var(--icon-sm); color: var(--faint); }
+.project-recent button:is(:hover, :focus-visible) > svg { color: var(--accent); }
+.project-recent-copy { display: grid; gap: 2px; min-width: 0; }
+.project-recent-copy > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.project-recent-title { color: var(--text); font: var(--font-item); }
+.project-recent-source, .project-recent time { font: var(--font-description); }
+.project-recent time { text-align: end; }
+@container project-desk (width < 830px) {
+  .spatial-folder-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container project-desk (width < 620px) {
+  .project-recent button { grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--space-1) var(--space-3); }
+  .project-recent button > img, .project-recent-copy { grid-row: 1 / 3; }
+  .project-recent button > svg { display: none; }
+  .project-recent .spatial-board-status { justify-self: end; }
+}
+@container project-desk (width < 510px) {
+  .spatial-folder-list { grid-template-columns: minmax(0, 1fr); }
+}

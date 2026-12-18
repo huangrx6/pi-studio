@@ -1,7 +1,7 @@
 import { summarizeBoardError } from '../../web/src/features/team/thread-error.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { indexBoards, reorderBoardIds, searchMatches, shortPath, sortGalleryBoards } from '../../web/src/shell/spatial/boards.ts';
+import { groupProjects, indexBoards, recentProjectBoards, reorderBoardIds, searchMatches, shortPath, sortGalleryBoards } from '../../web/src/shell/spatial/boards.ts';
 import { pushSpatialHistory, sameSpatialLocation, stepSpatialHistory } from '../../web/src/shell/spatial/spatial-types.ts';
 import { raceBranch, projectBoard, preparePlanApproval, stepDependencyLabel } from '../../web/src/features/team/board.ts';
 import { attentionChoices, submitAttentionChoice } from '../../web/src/features/team/attention-actions.ts';
@@ -18,6 +18,41 @@ test('gallery counts only roots and sorts urgent boards before recent running wo
   assert.ok(searchMatches('  导航  STUDIO ', '确认导航', 'Pi Studio'));
   assert.equal(searchMatches('导航 修改', '确认导航'), false);
   assert.equal(shortPath('C:\\work\\repo\\studio'), '…/repo/studio');
+});
+
+test('desk disambiguates names and lists the five most recent visible root boards by filter', () => {
+  const workspaces = ['/one/demo', '/two/demo', '/three/other'].map(cwd => ({ cwd, name: cwd.split('/').at(-1) }));
+  const boards = Array.from({ length: 7 }, (_, i) => ({
+    workspace: workspaces[i % 2].cwd, updatedAt: i, displayState: i % 2 ? 'running' : 'needs_you',
+  }));
+  const groups = groupProjects(workspaces, [
+    ...boards,
+    { ...boards[0], updatedAt: 8, parentThreadId: 'child' },
+    { ...boards[1], updatedAt: 9, workspace: '/removed' },
+  ]);
+  const before = structuredClone(groups);
+  assert.deepEqual(groups.all.map(row => row.parent), ['one', 'two', '']);
+  const timestamps = filter => recentProjectBoards(groups, filter).map(({ board }) => board.updatedAt);
+  assert.deepEqual(timestamps('all'), [6, 5, 4, 3, 2]);
+  assert.deepEqual(timestamps('running'), [5, 3, 1]);
+  assert.deepEqual(timestamps('needs_you'), [6, 4, 2, 0]);
+  assert.deepEqual(groups, before);
+});
+
+test('project filters count matching workspaces once, ignoring children and unavailable projects', () => {
+  const workspaces = [{ cwd: 'empty' }, { cwd: 'active' }];
+  const board = (displayState, updatedAt) => ({ workspace: 'active', displayState, updatedAt });
+  const { all, running, needs_you } = groupProjects(workspaces, [
+    board('running', 1), board('running', 2), board('needs_you', 3),
+    { ...board('running', 4), parentThreadId: 'root' },
+    { ...board('needs_you', 5), workspace: 'removed' },
+  ]);
+  assert.deepEqual(all.map(row => row.ws), workspaces);
+  assert.deepEqual(running, [all[1]]);
+  assert.deepEqual(needs_you, [all[1]]);
+  assert.equal(all[1].running, 2);
+  assert.equal(all[1].needsYou, 1);
+  assert.equal(all[1].updatedAt, 3);
 });
 
 test('plans follow the originating answer across queued messages and only include their own children', () => {

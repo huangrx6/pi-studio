@@ -345,9 +345,6 @@
   opacity: 0.6;
   cursor: default;
 }
-.reading-action-btn svg.is-spinning {
-  animation: reading-spin 0.9s linear infinite;
-}
 .reading-evolution-stack {
   display: flex;
   flex-direction: column;
@@ -414,10 +411,6 @@
 .reading-archived-list pre { white-space: pre-wrap; line-height: 1.6; }
 .reading-archived-list summary { cursor: pointer; }
 .reading-archived-list button { flex: none; }
-@keyframes reading-spin {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
-}
 
 .reading-visual-state {
   display: grid;

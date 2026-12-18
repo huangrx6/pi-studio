@@ -183,7 +183,7 @@
 .extension-progress strong { color: var(--text); font-size: var(--text-label); }
 .extension-progress span { color: var(--faint); font-size: var(--text-caption); }
 .extension-progress-track { height: 6px; overflow: hidden; border-radius: var(--radius-round); background: var(--surface-active); }
-.extension-progress-track > i { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width 220ms ease; }
+.extension-progress-track > i { display: block; height: 100%; border-radius: inherit; background: var(--accent); transform-origin: left center; transition: transform var(--transition-fast); }
 .extension-progress.is-info .extension-progress-track > i { background: var(--info); }
 .extension-progress.is-success .extension-progress-track > i { background: var(--success); }
 .extension-progress.is-warning .extension-progress-track > i { background: var(--warning); }

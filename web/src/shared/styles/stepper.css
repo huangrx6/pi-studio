@@ -8,7 +8,7 @@
   overflow: hidden;
   border: var(--field-border-width) solid var(--border);
   border-radius: var(--radius-control);
-  background: var(--surface);
+  background: var(--field-bg);
   transition: border-color var(--transition-fast);
 }
 .settings-stepper.is-compact {
@@ -67,6 +67,7 @@
 
 .settings-stepper > input.settings-stepper-input {
   height: 100%;
+  background: var(--transparent);
   border: 0;
   border-inline-start: 1px solid var(--border);
   border-radius: 0;

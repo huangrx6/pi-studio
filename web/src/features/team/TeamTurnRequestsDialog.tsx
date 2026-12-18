@@ -109,9 +109,8 @@ export function TeamTurnRequestsDrawer({
 
   return (
     <SideDrawer
-      label="本轮网络与模型调用" icon={Activity}
+      layout={hasList ? 'workspace' : 'list'} label="本轮网络与模型调用" icon={Activity}
       itemKey={target.eventId}
-      size="lg"
       onClose={onClose}
       className="t2-turn-requests-drawer"
     >

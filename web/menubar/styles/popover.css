@@ -179,20 +179,24 @@ h2 {
   color: var(--faint);
 }
 
-.status-icon svg {
-  width: var(--icon-md);
-  height: var(--icon-md);
+.status-icon svg,
+.session-stop svg,
+.open-main svg {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.7;
+  stroke-width: var(--icon-stroke);
   stroke-linecap: round;
   stroke-linejoin: round;
 }
 
+.status-icon svg { width: var(--icon-md); height: var(--icon-md); }
+
 .is-attention .status-icon,
 .is-error .status-icon { color: var(--error); }
 .is-success .status-icon { color: var(--success); }
-.is-running .status-icon { color: var(--accent); animation: spin 1.5s linear infinite; }
+.is-running .status-icon { color: var(--accent); animation: spin var(--loading-spin-duration) linear infinite; }
 
 .session-copy { display: grid; min-width: 0; gap: 2px; }
 .session-copy strong,
@@ -213,8 +217,7 @@ h2 {
 }
 
 .session-stop:hover { background: var(--surface-active); color: var(--text); }
-.session-stop svg { width: var(--icon-sm); height: var(--icon-sm); fill: none; stroke: currentColor; stroke-width: 1.8; }
-.session-stop.is-busy svg { animation: spin 1s linear infinite; }
+.session-stop.is-busy svg { animation: spin var(--loading-spin-duration) linear infinite; }
 
 .unread-dot {
   position: absolute;
@@ -258,7 +261,6 @@ h2 {
 }
 
 .open-main:hover { background: var(--surface-hover); }
-.open-main svg { width: var(--icon-sm); height: var(--icon-sm); fill: none; stroke: currentColor; stroke-width: 1.7; }
 
 .sr-only {
   position: absolute;
@@ -274,4 +276,15 @@ h2 {
 @media (prefers-reduced-motion: reduce) {
   .is-running .status-icon,
   .session-stop.is-busy svg { animation: none; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  button, .session-row {
+    transition: background-color var(--transition-fast), color var(--transition-fast), opacity var(--motion-press);
+  }
+  button:active:not(:disabled) { opacity: .78; }
+  .more-menu {
+    transition: opacity var(--motion-popover);
+    @starting-style { opacity: 0; }
+  }
 }

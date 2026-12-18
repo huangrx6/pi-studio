@@ -24,32 +24,52 @@
   gap: 2px;
 }
 
-.settings-page-header-icon {
-  flex: none;
-  width: var(--settings-title-mark);
-  height: var(--settings-title-mark);
-  display: grid;
-  place-items: center;
-  color: var(--muted);
+.settings-page-frame .settings-page-header {
+  align-items: center;
+  min-height: var(--settings-control-height);
+  margin-bottom: var(--settings-section-gap);
+  gap: var(--space-2) var(--space-4);
 }
-.settings-page-header-icon .studio-artwork[data-size=glyph] {
-  width: 27px;
-  color: color-mix(in srgb, var(--art-ink) 65%, var(--muted));
+.settings-page-frame .settings-page-header-copy {
+  flex: 0 1 auto;
+}
+.settings-page-frame .settings-page-header-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+}
+.settings-page-frame .settings-page-header h1 {
+  font: var(--font-settings-title);
+  letter-spacing: normal;
 }
 
-.settings-page-header.has-trailing-icon,
-.settings-page-header.hub-page-header {
-  margin-bottom: var(--space-4);
-  padding-bottom: var(--space-3);
-  border-bottom: 1px solid var(--divider);
-}
-.settings-page-header.hub-page-header {
-  align-items: center;
+/* Reclaim a title-only row with the panel, keeping tools and status in place. */
+.spatial-stage:has(> .studio-panel-outlet > .studio-panel-frame) .settings-page-frame
+  .settings-page-header:not(:has(.settings-page-header-meta, .settings-page-header-actions)) {
+  min-height: 0;
   margin-bottom: 0;
 }
-.settings-page-header.has-trailing-icon .settings-page-header-copy {
-  flex-direction: row-reverse;
+
+.spatial-stage:has(> .studio-panel-outlet > .studio-panel-frame) .settings-page-frame {
+  .settings-page-header h1 {
+    position: absolute;
+    visibility: hidden;
+  }
+  .settings-page-header-copy:not(:has(.settings-page-header-meta)) {
+    position: absolute;
+  }
+}
+.settings-page-frame .settings-page-header-actions {
+  margin-inline-start: auto;
+  min-height: var(--settings-control-height);
+  justify-content: flex-end;
+}
+.settings-page-frame .settings-page-header-actions button:not(.icon-button) {
+  display: inline-flex;
   align-items: center;
+  justify-content: center;
+  min-height: var(--control);
 }
 .settings-page-header-meta {
   display: flex;

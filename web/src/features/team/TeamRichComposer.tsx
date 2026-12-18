@@ -1,3 +1,4 @@
+import { useComposerMotion } from './useComposerMotion';
 import {
   forwardRef,
   useCallback,
@@ -181,6 +182,8 @@ export const TeamRichComposer = forwardRef<TeamRichComposerHandle, TeamRichCompo
   // Project launch keeps the execution and model selectors accessible when compact.
   const compactBoard = collapsible && variant !== 'launch';
   const expanded = !collapsible || focused || hasContent || Boolean(menu) || isInlineDictating;
+
+  useComposerMotion(formRef, variant, expanded);
 
   // Return focus smoothly to the editor once inline dictation finishes.
   const wasInlineDictatingRef = useRef(false);
@@ -563,7 +566,7 @@ export const TeamRichComposer = forwardRef<TeamRichComposerHandle, TeamRichCompo
             aria-label={stopTitle}
             onClick={() => void onStop()}
           >
-            <Square size={12} fill="currentColor" />
+            <Square size={12} />
           </button>
         )}
         {submitLabel ? (
@@ -648,6 +651,7 @@ export const TeamRichComposer = forwardRef<TeamRichComposerHandle, TeamRichCompo
       }}
     >
 
+      {variant !== 'chat' && <span className="weave-composer-shell" aria-hidden="true" />}
       {isInlineDictating && (
         <InlineDictationBar hasExistingText={Boolean(value.trim())} />
       )}
@@ -762,7 +766,7 @@ export const TeamRichComposer = forwardRef<TeamRichComposerHandle, TeamRichCompo
                   void onStop();
                 }}
               >
-                <Square size={12} fill="currentColor" />
+                <Square size={12} />
               </button>
             ) : canDictate && !readyToSend ? (
               <button

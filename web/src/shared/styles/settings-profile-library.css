@@ -17,16 +17,6 @@
   font-variant-numeric: tabular-nums;
 }
 .settings-profile-actions { gap: var(--space-2); }
-.settings-profile-actions > .settings-outline {
-  border-color: transparent;
-  background: transparent;
-  color: var(--muted);
-}
-.settings-profile-actions > .settings-outline:hover:not(:disabled) {
-  border-color: var(--divider);
-  background: var(--surface-hover);
-  color: var(--text);
-}
 .settings-profile-actions svg, .settings-profile-empty button svg { width: var(--icon-sm); height: var(--icon-sm); }
 .settings-profile-empty { display: grid; align-content: center; justify-items: center; gap: var(--space-2); padding: var(--space-10) var(--space-5); text-align: center; }
 .settings-profile-empty p { margin: 0; color: var(--muted); font: var(--font-description); }

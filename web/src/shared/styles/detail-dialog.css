@@ -1,7 +1,7 @@
 .detail-dialog > .detail-header {
   flex: none;
   align-items: center;
-  min-height: 48px;
+  min-height: var(--header-height);
   padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4);
 }
 
@@ -20,12 +20,12 @@
   line-height: var(--leading-tight);
   overflow-wrap: anywhere;
 }
-.detail-dialog .detail-header > .icon-button { width: var(--settings-icon-hit); height: var(--settings-icon-hit); }
+.detail-dialog .detail-header > .icon-button { width: var(--icon-button); height: var(--icon-button); }
 .detail-dialog > .detail-body { min-height: 0; overscroll-behavior: contain; }
 .detail-dialog > .detail-footer {
   flex: none;
   flex-wrap: wrap;
-  padding: var(--space-3) var(--settings-group-gap);
+  padding: var(--space-2) var(--space-4);
 }
 .detail-dialog > .detail-footer > :is(.settings-outline, .settings-save) {
   min-height: var(--control-sm);
@@ -34,31 +34,4 @@
   border-radius: var(--radius-control);
   font-size: var(--text-label);
   font-weight: var(--weight-medium);
-}
-.detail-dialog > .detail-footer > .settings-outline {
-  border: 1px solid var(--border);
-  background: transparent;
-  color: var(--text-2);
-}
-.detail-dialog > .detail-footer > .settings-outline:hover:not(:disabled) {
-  border-color: var(--border-hover);
-  background: var(--surface-hover);
-  color: var(--text);
-}
-.detail-dialog > .detail-footer > .settings-save:where(:not(.danger-button)) {
-  border: 1px solid var(--button-bg);
-  background: var(--button-bg);
-  color: var(--on-button);
-}
-.detail-dialog > .detail-footer > .settings-save:hover:not(:disabled, .danger-button) {
-  border-color: var(--button-bg);
-  background: var(--button-bg);
-  color: var(--on-button);
-  opacity: 0.88;
-}
-.detail-dialog > .detail-footer > .settings-save:disabled {
-  border-color: var(--divider);
-  background: var(--surface-raised);
-  color: var(--disabled-text);
-  opacity: 1;
 }

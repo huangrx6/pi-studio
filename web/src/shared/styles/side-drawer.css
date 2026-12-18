@@ -1,65 +1,71 @@
-.studio-panel-outlet, .studio-panel-outlet > div:not(.studio-panel-slot), .studio-sheet > div { display: contents; }
+.studio-panel-outlet { display: contents; }
 .studio-panel-frame {
-  --panel-width: 420px;
-  position: absolute;
-  inset: 0 0 0 auto;
+  --panel-width: 46%;
+  position: relative;
+  grid-area: 1 / 2 / -1 / 3;
   min-height: 0;
   min-width: 0;
-  width: min(var(--panel-width), 100% - 560px);
+  width: var(--panel-width);
+  -webkit-app-region: no-drag;
 }
-.studio-panel-frame[data-closing] { pointer-events: none; }
-.studio-panel-frame:not([data-floating]) > .spatial-split {
-  left: calc(var(--spatial-gutter, var(--space-2)) / -2);
-  translate: -50% 0;
+.studio-panel-frame[data-mode="split"] > .pi-side-drawer {
+  min-width: var(--panel-width);
+  border-inline-start: 1px solid var(--divider);
 }
-.studio-panel-frame[data-floating] {
-  z-index: 35;
-  width: min(var(--panel-width), 100% - 48px);
+.studio-panel-frame > .spatial-split {
+  z-index: 13;
+  -webkit-app-region: no-drag;
 }
-.studio-panel-frame[data-floating] > aside { box-shadow: var(--shadow-dialog); }
-.studio-sheet {
-  background: transparent; color: var(--text); margin: 0; border: 0; padding: 0;
-  position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none;
-  overflow: clip;
+.studio-panel-frame[data-expanded] {
+  grid-area: 1 / 1 / -1 / -1;
+  width: auto;
 }
-.studio-sheet:modal::backdrop { background: transparent; backdrop-filter: none; }
-.studio-sheet[open]:not([data-page]) {
-  transition: background-color var(--studio-sheet-duration) var(--settings-motion-out),
-    backdrop-filter var(--studio-sheet-duration) var(--settings-motion-out);
+.studio-panel-frame[data-standalone] { position: fixed; inset: 0; z-index: 100; }
+.studio-panel-source-title { display: none; }
+.spatial-stage:has(> .studio-panel-outlet > [data-mode="split"]) > .spatial-header {
+  border-bottom: 1px solid var(--divider);
+  border-start-end-radius: 0;
 }
-.studio-sheet[open][data-closing]:not([data-page]) {
-  transition: background-color var(--studio-enter-duration) var(--settings-motion-in),
-    backdrop-filter var(--studio-enter-duration) var(--settings-motion-in);
+.spatial-stage:has(> .studio-panel-outlet > [data-mode="split"]) .studio-panel-source-title {
+  display: block;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text);
+  font: var(--font-label);
+  font-weight: var(--weight-semibold);
 }
-.studio-sheet[open]:not([data-page], [data-closing]) {
-  background: var(--scrim);
-  backdrop-filter: blur(4px);
-  @starting-style { background: transparent; backdrop-filter: none; }
+/* Only the active page is interactive. Keep both in the same grid cell so
+ * their scrollports and editors survive switching either direction. */
+.spatial-stage:has(> .studio-panel-outlet > [data-expanded]) > .spatial-header,
+.spatial-stage:has(> .studio-panel-outlet > [data-mode="detail"]) > .spatial-workspace,
+dialog:has(> [data-mode="detail"]) > form,
+.studio-panel-frame[data-mode="source"] > .pi-side-drawer > :not(.studio-panel-heading) {
+  visibility: hidden;
+  interactivity: inert;
 }
-.studio-sheet .studio-panel-frame {
-  inset: var(--space-2) var(--space-2) var(--space-2) auto;
-  width: min(var(--panel-width), 100% - 2 * var(--space-2));
+.studio-panel-frame[data-mode="source"] { pointer-events: none; }
+.studio-panel-frame[data-mode="source"] > .pi-side-drawer { background: transparent; }
+.studio-panel-frame[data-mode="source"] .studio-panel-heading { pointer-events: auto; }
+
+/* Keep an inspector opened from a modal editor inside its existing focus scope. */
+dialog:modal:has(> .studio-panel-frame) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: minmax(0, 1fr);
+  height: min(88dvh, 920px);
 }
-.studio-sheet[data-expanded] > div > .studio-panel-frame {
-  inset: 0;
-  margin: auto;
-  display: flex;
-  flex-direction: column;
-  width: min(880px, 88vw);
-  height: fit-content;
-  min-height: min(460px, 62vh);
-  max-height: min(640px, 78vh);
-}
-.studio-sheet[data-expanded] > div > .studio-panel-frame[data-expand-width="wide"] {
-  width: min(1180px, 90vw);
-  height: min(740px, 82vh);
-  max-height: min(740px, 82vh);
-}
-.studio-sheet[data-page] > div > .studio-panel-frame { inset: 0 0 0 auto; width: 100%; }
-.pi-side-drawer[data-page]:not([data-expanded]) { border: none; border-radius: 0; }
+dialog:modal:has(> .studio-panel-frame) > form { grid-area: 1 / 1; min-width: 0; }
+dialog:modal:has(> [data-mode="source"]) > form { padding-top: var(--space-10); }
+
 .pi-side-drawer {
-  --drawer-gutter: clamp(var(--space-3), 4cqi, var(--space-4));
+  --drawer-gutter: var(--page-padding);
   --drawer-gap: var(--space-3);
+  --panel-bar: var(--studio-titlebar-height, var(--space-10));
+  --panel-tools: 40px;
+  --panel-section-gap: var(--space-5);
+  --panel-inset: var(--page-reading);
   position: relative;
   display: flex;
   flex-direction: column;
@@ -68,168 +74,155 @@
   min-height: 0;
   overflow: hidden;
   outline: none;
-  border: 1px solid var(--studio-panel-border);
-  border-radius: var(--radius-panel);
   color: var(--text);
   background: var(--studio-background);
-  box-shadow: var(--shadow-float);
   font-variant-numeric: tabular-nums;
   container: studio-detail / inline-size;
 }
+.pi-side-drawer[data-page] {
+  --page-bar-height: var(--panel-bar);
+  --page-max-height: 100%;
+  --page-gap: var(--page-padding);
+  --page-rail: clamp(204px, 21cqw, 320px);
+}
+.pi-side-drawer[data-layout="list"] { --panel-inset: var(--page-list); }
+.pi-side-drawer[data-layout="workspace"] { --panel-inset: var(--page-padding); }
+.panel-block {
+  --block-inset: var(--space-4);
+  min-width: 0;
+  background: var(--settings-card-bg);
+  border: 1px solid var(--settings-border);
+  border-radius: var(--radius-card);
+}
+.panel-block:where(:not(.is-flush)) { padding: var(--block-inset); }
+@container studio-detail (max-width: 380px) {
+  .panel-block { --block-inset: var(--space-3); }
+}
+@container studio-detail (min-width: 820px) {
+  .panel-block { --block-inset: var(--space-5); }
+}
 .studio-panel-heading {
-  display: flex; align-items: center; flex: none; gap: var(--space-1);
-  border-bottom: 1px solid var(--divider);
-  padding: 0 var(--space-2) 0 var(--space-4);
-  height: 48px; min-height: 48px; min-width: 0;
-}
-.studio-panel-mark {
-  display: block;
+  display: flex;
+  align-items: center;
   flex: none;
-  width: var(--icon-md);
-  height: var(--icon-md);
-  color: var(--accent);
-  margin-inline-end: var(--space-1);
+  gap: var(--space-2);
+  position: relative;
+  z-index: 2;
+  padding-inline: var(--space-2);
+  height: var(--panel-bar);
+  min-width: 0;
+  border-bottom: 1px solid var(--divider);
+  background: var(--studio-titlebar-bg);
+  backdrop-filter: var(--titlebar-filter);
+  user-select: none;
 }
-.pi-side-drawer[data-page] .studio-panel-mark { width: var(--icon-lg); height: var(--icon-lg); }
-.studio-panel-heading > strong {
-  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font-size: var(--text-body); font-weight: var(--weight-semibold);
+@media (prefers-reduced-transparency: reduce) {
+  .studio-panel-heading { background: var(--studio-background); backdrop-filter: none; }
+}
+/* Only the space between title and actions is draggable. The leading padding
+ * may be occupied by the rail navigation and macOS window controls. */
+.spatial-stage > .studio-panel-outlet .studio-panel-heading::after {
+  content: '';
+  flex: 1 1 auto;
+  align-self: stretch;
+  -webkit-app-region: drag;
+}
+.studio-panel-heading :is(button, a, input, [role="button"], [tabindex]) { -webkit-app-region: no-drag; }
+.studio-sidebar[data-closed=true] + .spatial-stage > .studio-panel-outlet > [data-expanded] .studio-panel-heading {
+  padding-inline-start: var(--window-nav-width);
+}
+:root[data-platform="darwin"]:not([data-window-fullscreen="true"]) .spatial-stage .studio-panel-heading {
+  padding-bottom: 2px;
+}
+:root[data-platform="darwin"]:not([data-window-fullscreen="true"])
+  .spatial-shell:not([data-has-sidebar]) .spatial-stage > .studio-panel-outlet > [data-expanded] .studio-panel-heading {
+  padding-inline-start: var(--window-nav-start);
+}
+.studio-panel-identity:not([hidden]), .studio-panel-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.studio-panel-identity, .studio-panel-tab {
+  min-width: 0;
+  height: min(var(--space-7), 90%);
+  border-radius: var(--radius-control);
+  border: 0;
+  padding: 0 var(--space-2);
+  color: var(--text);
+  font: var(--font-label);
+  background: var(--nav-selected-bg);
+}
+.studio-panel-identity > strong, .studio-panel-tab {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: var(--font-label);
+  font-weight: var(--weight-semibold);
+}
+.studio-panel-tab.is-source { max-width: 36%; }
+.studio-panel-tab[aria-pressed=false] { background: transparent; color: var(--muted); }
+.studio-panel-tab:hover { color: var(--text); background: var(--nav-selected-hover-bg); }
+.studio-panel-actions {
+  order: 1;
+  flex: none;
+  margin-inline-start: auto;
+  gap: var(--window-nav-gap, var(--space-3));
+}
+.studio-panel-separator, .studio-panel-mark {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  flex: none;
+  color: var(--muted);
+}
+@container studio-detail (max-width: 600px) {
+  .studio-panel-heading { gap: var(--space-1); }
 }
 .studio-panel-frame .pi-side-drawer > .detail-dialog {
-  flex: 1 1 auto; min-height: 0; width: 100%; height: auto; max-height: none; max-width: none;
+  display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; width: 100%; height: auto; max-height: none; max-width: none;
   border: none; border-radius: 0; box-shadow: none; background: transparent; margin: 0;
 }
-.pi-side-drawer .detail-heading { min-width: 0; flex: 1; }
-.pi-side-drawer .detail-header { gap: var(--space-1); padding-inline: var(--space-3); }
-.pi-side-drawer .detail-header > button { flex: none; }
-.pi-side-drawer .detail-footer { flex-wrap: wrap; }
-.pi-side-drawer > .t2-drawer-body { overflow: auto; min-height: 0; }
-[data-panel-trigger]:is(article, li) {
-  border-color: var(--accent-border);
-  box-shadow: 0 0 0 1px var(--accent-soft-border);
+.pi-side-drawer .panel-meta {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2);
+  padding: 0 var(--panel-inset) var(--space-2);
+  min-width: 0; color: var(--muted); font: var(--font-description); overflow-wrap: anywhere;
 }
-[data-panel-trigger]:is(button, [role=button], [role=option], [tabindex]):not(article, li) {
-  box-shadow: inset 0 0 0 1px var(--accent-border);
+.pi-side-drawer .panel-meta p { margin: 0; }
+.pi-side-drawer .panel-tabs {
+  display: flex; align-items: stretch; flex: none; gap: var(--space-4);
+  min-height: var(--panel-tools); overflow-x: auto; scrollbar-width: none;
+  border-bottom: 1px solid var(--divider);
 }
-
-/* Normal, floating and pinned panels share a density based on the panel, not the window. */
-.pi-side-drawer:not([data-page]) {
-  > .studio-panel-heading, > .detail-dialog > .detail-header {
-    min-width: 0;
-    padding-inline: var(--drawer-gutter) var(--space-2);
-    background: var(--studio-background);
-    border-bottom: 1px solid var(--divider);
-  }
-  > .detail-dialog > .detail-header :is(.detail-heading, .detail-heading > div) { min-width: 0; }
-  > .detail-dialog > .detail-header .detail-heading h2 {
-    font: var(--font-body);
-    font-weight: var(--weight-semibold);
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
-  > .detail-dialog > .detail-body {
-    flex: 1;
-    min-width: 0;
-    padding: var(--drawer-gutter);
-    align-content: start;
-  }
-  > .detail-dialog > .detail-footer {
-    padding: var(--space-3) var(--drawer-gutter);
-    background: var(--studio-background);
-  }
+.pi-side-drawer .panel-tabs > button {
+  display: inline-flex; align-items: center; gap: var(--space-1); flex: none; position: relative; padding: 0; background: transparent;
+  color: var(--muted); font: var(--font-label); border: 0; border-radius: 0;
 }
-.pi-side-drawer :is(.studio-panel-heading, .detail-header, [data-panel-bar]) .icon-button {
-  flex: none;
-  -webkit-app-region: no-drag;
+.pi-side-drawer .panel-tabs > button:is(:hover, [aria-selected=true]) { color: var(--text); }
+.pi-side-drawer .panel-tabs > button[aria-selected=true]::after {
+  content: ''; position: absolute; inset: auto 0 0; height: 2px; background: var(--accent);
 }
-@container studio-detail (max-width: 365px) {
-  .pi-side-drawer :is(.studio-panel-heading, .detail-header, [data-panel-bar]) .icon-button {
-    width: var(--space-7);
-    height: var(--space-7);
-  }
+.pi-side-drawer .panel-toolbar {
+  display: flex; align-items: center; gap: var(--space-2); flex: none;
+  min-height: var(--panel-tools); padding-inline: var(--panel-inset);
+}
+.pi-side-drawer > .detail-dialog > .detail-body, .pi-side-drawer .panel-body-scroll {
+  flex: 1; min-height: 0; min-width: 0; overflow: auto; overscroll-behavior: contain;
+  padding: var(--page-gap, var(--drawer-gutter)) var(--panel-inset);
+  align-content: start;
+}
+.pi-side-drawer > .detail-dialog > .detail-footer, .pi-side-drawer .panel-footer {
+  display: flex; flex-wrap: wrap; align-items: center; flex: none; gap: var(--space-2);
+  border-top: 1px solid var(--divider); background: transparent;
+  padding: var(--space-2) var(--panel-inset);
 }
 
-/* Only the live page owns these measures. A nested sheet can still be a compact drawer.
- * Percentages resolve against the scrollport, including when a side rail is visible. */
-.pi-side-drawer:where([data-page]) {
-  --page-bar-height: max(54px, calc(44px / var(--window-zoom, 1)));
-  --page-max-height: 100dvh;
-  --page-gap: clamp(var(--space-4), 2.4vw, var(--space-8));
-  /* Reserve the traffic lights once, for both edges of the entire page. */
-  --page-safe-start: calc(var(--space-3) + var(--traffic-light-gutter, 0px));
-  --page-gutter: max(var(--page-gap), var(--page-safe-start));
-  --page-reading: max(var(--page-gutter), (100% - 780px) / 2);
-  --page-list: max(var(--page-gutter), (100% - var(--session-view-width)) / 2);
-  --page-wide: max(var(--page-gutter), (100% - 1180px) / 2);
-  --page-table: max(var(--page-gutter), (100% - 1400px) / 2);
-  --page-inset: var(--page-reading);
-  --page-rail: clamp(224px, 21vw, 336px);
-}
-
-/* Expanded drawers present as centered floating sheets whose header, body and footer share one exact width. */
-.pi-side-drawer[data-expanded] {
-  --page-bar-height: 52px;
-  --page-max-height: min(740px, 82vh);
-  --page-gap: var(--space-5);
-  --page-safe-start: var(--space-6);
-  --page-gutter: var(--space-6);
-  --page-reading: var(--space-6);
-  --page-list: var(--space-6);
-  --page-wide: var(--space-6);
-  --page-table: var(--space-6);
-  --page-inset: var(--space-6);
-  flex: 1 1 auto;
-  height: auto;
-  max-height: 100%;
-  border: 1px solid var(--studio-panel-border);
-  border-radius: var(--radius-panel);
-  box-shadow: var(--shadow-dialog);
-}
-.studio-panel-frame[data-expand-width="wide"] > .pi-side-drawer[data-expanded] {
-  height: 100%;
-}
-
-/* Split views align the outer frame, keeping independent scrollports inside. */
 .pi-side-drawer[data-page] [data-panel-workspace] {
-  margin: var(--space-4) var(--page-inset);
-  border: 1px solid var(--divider);
-  border-radius: var(--radius-card);
+  margin: 0;
+  border-top: 1px solid var(--divider);
   overflow: hidden;
   min-width: 0;
 }
 
-/* Custom headers mark only their window row with data-panel-bar. */
-.pi-side-drawer[data-page] > .studio-panel-heading,
-.pi-side-drawer[data-page] > .detail-dialog > .detail-header,
-.pi-side-drawer[data-page] [data-panel-bar] {
-  min-height: var(--page-bar-height);
-  padding-inline: max(var(--page-safe-start), var(--page-inset)) var(--page-inset);
-  background: var(--studio-background);
-  -webkit-app-region: drag;
-}
-.pi-side-drawer[data-page][data-expanded] > .studio-panel-heading,
-.pi-side-drawer[data-page][data-expanded] > .detail-dialog > .detail-header,
-.pi-side-drawer[data-page][data-expanded] [data-panel-bar] {
-  -webkit-app-region: no-drag;
-}
-.pi-side-drawer[data-page] :is(.detail-header, [data-panel-bar]) :is(button, a, input, code, [role="button"]) {
-  -webkit-app-region: no-drag;
-}
-.pi-side-drawer[data-page] > .studio-panel-heading > strong,
-.pi-side-drawer[data-page] > .detail-dialog .detail-heading h2 {
-  font-size: var(--text-subtitle);
-}
-.pi-side-drawer[data-page] > .detail-dialog > .detail-body {
-  flex: 1 1 auto;
-  padding: var(--page-gap) var(--page-inset);
-  align-content: start;
-}
-.pi-side-drawer[data-page] > .detail-dialog > .detail-footer {
-  padding-inline: var(--page-inset);
-  background: var(--studio-background);
-}
-.pi-side-drawer[data-page] > .detail-dialog > .detail-header .detail-heading > div {
-  min-width: 0;
-  max-width: var(--content);
-}
+.pi-side-drawer .panel-tabs:is(.pdd-tabs, .plan-run-drawer-tabs) { border-bottom: 0; }
+.pi-side-drawer :is(.panel-body-scroll, .detail-body, [role="tabpanel"]) { overscroll-behavior: contain; }

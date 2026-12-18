@@ -274,7 +274,7 @@ export function BrowserExtensionSettings({
 
           {extensions.length === 0 ? (
             <SettingsEmptyState
-              variant="inline"
+              variant="inline" bare
               scene="extensions"
               title="安装的浏览器扩展会显示在这里"
             />

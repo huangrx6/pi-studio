@@ -15,13 +15,14 @@
   padding: 0 8px 0 9px;
   border: var(--field-border-width) solid var(--border-strong);
   border-radius: var(--radius-field);
-  background: var(--surface);
+  background: var(--field-bg);
   color: var(--text);
   font: var(--text-label) var(--font);
   text-align: left;
 }
 
-.pi-date-trigger:hover:not(:disabled) {
+.pi-date-trigger:hover:not(:disabled, .is-open, :focus-visible) {
+  background: var(--field-hover-bg);
   border-color: var(--border-hover);
 }
 
@@ -33,7 +34,7 @@
 }
 
 .pi-date-trigger:disabled {
-  background: var(--surface-soft);
+  border-color: var(--divider);
   color: var(--disabled-text);
   cursor: not-allowed;
 }

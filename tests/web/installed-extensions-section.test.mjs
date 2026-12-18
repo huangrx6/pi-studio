@@ -1,3 +1,4 @@
+import { artwork } from './helpers/studio-artwork.mjs';
 import { Accordion } from './helpers/accordion.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -22,18 +23,24 @@ const card = ({ item }) => React.createElement('article', { 'data-extension': it
 const sectionApi = compile('../../web/src/features/extensions/InstalledExtensionsSection.tsx', {
   '../../shared/ui/DetailDialog': { DetailDialog: () => null },
   '../../shared/settings/SettingsEmptyState': compile('../../web/src/shared/settings/SettingsEmptyState.tsx', {
-    '../ui/StudioArtwork': compile('../../web/src/shared/ui/StudioArtwork.tsx'),
+    '../ui/StudioArtwork': artwork,
   }),
   '../../shared/lib/error-text': { errorText: String },
   '../../shared/ui/LoadingState': { LoadingState: () => null },
   '../../shared/settings/SettingsToast': { useSettingsToast: () => () => {} },
   '../conversation/actions/conversation-extension-order': { moveConversationExtension: () => [] },
   './ExtensionStatusIcon': { ExtensionStatusIcon: icon },
+  '../../shared/ui/ResourceFilter': compile('../../web/src/shared/ui/ResourceFilter.tsx', { './TabIndicator': { TabIndicator: () => null } }),
+  '../../shared/ui/useReorderMotion': { useReorderMotion: () => ({ ref: null, record() {}, cancel() {} }) },
   './InstalledExtensionCard': { InstalledExtensionCard: card },
 });
 const displayOrder = { items: [], order: [], saving: false, onSave: async () => {}, onRetry() {} };
 const cardApi = compile('../../web/src/features/extensions/InstalledExtensionCard.tsx', {
   './ExtensionStatusIcon': { ExtensionStatusIcon: icon },
+  './ExtensionIdentityIcon': compile('../../web/src/features/extensions/ExtensionIdentityIcon.tsx', {
+    '../../shared/ui/PackageIcon': compile('../../web/src/shared/ui/PackageIcon.tsx'),
+    '../../shared/ui/studio-icons': compile('../../web/src/shared/ui/studio-icons.ts'),
+  }),
   './extension-presentation': compile('../../web/src/features/extensions/extension-presentation.ts'),
   '../../shared/lib/plugin-ownership.ts': compile('../../web/src/shared/lib/plugin-ownership.ts'),
   './extension-placement': { configurablePanels: () => [] },
@@ -77,7 +84,7 @@ test('user extensions stay visible while built-ins are grouped behind one closed
   assert.doesNotMatch(html, /<details[^>]* open/);
   assert.match(html, /内置扩展/);
   assert.match(html, /class="pi-accordion-badge">2/);
-  assert.match(html, /Weave 内置提供的能力扩展，可查看提供的工具并单独启停/);
+  assert.equal((html.match(/class="builtin-extension-list resource-list"/g) || []).length, 1);
   assert.match(html, /data-extension="core"/);
   assert.match(html, /data-extension="system"/);
   assert.doesNotMatch(html, /列表视图|扩展排列方式/);
@@ -108,7 +115,8 @@ test('each extension has one keyboard-accessible settings entry and shows its st
     item: builtin,
     onOpenDetail() {},
   }));
-  assert.match(html, /Weave 内置/);
+  assert.match(html, /builtin-extension-row/);
+  assert.doesNotMatch(html, /Weave 内置|能力模块|v1\.0\.0/);
   assert.match(html, /用户需要快速理解/);
   assert.match(html, /运行中/);
   assert.match(html, /aria-label="打开 QA 扩展 设置" aria-haspopup="dialog"/);

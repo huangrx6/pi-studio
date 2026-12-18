@@ -247,12 +247,7 @@ export function AgentToolsSettings({
   const gridReveal = useDeferredEnter(ready);
 
   return <div className={embedded ? 'agent-tools-settings is-embedded' : 'settings-preference-page agent-tools-settings'}>
-    {!embedded && <SettingsPageHeader
-      title="智能体工具"
-      iconPosition="end"
-      iconName="tools"
-      meta="管理可复用的扩展工具与 MCP 能力方案。"
-    />}
+    {!embedded && <SettingsPageHeader title="智能体工具" />}
 
     <SettingsProfileLibrary
       title="工具方案"

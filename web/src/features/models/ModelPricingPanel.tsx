@@ -228,7 +228,7 @@ export function ModelPricingPanel({
         <div className="model-pricing-head-actions">
           <button
             type="button"
-            className={`model-ghost-btn model-pricing-mode-btn${priceView === 'standard' ? ' is-active' : ''}`}
+            className={`settings-outline model-pricing-mode-btn${priceView === 'standard' ? ' is-active' : ''}`}
             aria-pressed={priceView === 'standard'}
             title={priceView === 'standard' ? '当前为目录标准价，点击切回实际生效价' : '点击对比官方 / models.dev 标准目录价'}
             onClick={() => setPriceView((current) => (current === 'effective' ? 'standard' : 'effective'))}
@@ -370,26 +370,23 @@ export function ModelPricingPanel({
                     <tr className={`model-pricing-row${isEditing ? ' is-editing' : ''}${!item.enabled ? ' is-muted' : ''}`}>
                       <td className="model-pricing-model-cell">
                         <div className="model-pricing-model-main">
-                          <ProviderIcon provider={item.providerId} name={item.providerName} icon={item.providerIcon} size={18} />
-                          <strong title={item.id}>{item.name}</strong>
-                          {item.isDefault && <span className="model-default-badge"><Check aria-hidden="true" />默认</span>}
-                          {statusBadge && <span className="model-pricing-tag">{statusBadge}</span>}
-                        </div>
-                        <div className="model-pricing-sub">
-                          {providerFilter === 'all' && (
+                          {providerFilter === 'all' && onOpenProvider ? (
                             <button
                               type="button"
                               className="model-pricing-provider-link"
-                              title={`打开来源 ${item.providerName}`}
-                              onClick={() => onOpenProvider?.(item.providerId)}
+                              aria-label={'打开来源 ' + item.providerName}
+                              title={'打开来源 ' + item.providerName}
+                              onClick={() => onOpenProvider(item.providerId)}
                             >
-                              {item.providerName}
+                              <ProviderIcon provider={item.providerId} name={item.providerName} icon={item.providerIcon} size={18} />
                             </button>
+                          ) : (
+                            <ProviderIcon provider={item.providerId} name={item.providerName} icon={item.providerIcon} size={18} />
                           )}
-                          {activePricing.inferred && <span title={activePricing.matchedRef}>参考估算</span>}
-                          {item.contextWindow && (
-                            <span>{tokenLabel(item.contextWindow)} 上下文</span>
-                          )}
+                          <strong title={[item.name, item.id, item.contextWindow && tokenLabel(item.contextWindow) + ' 上下文'].filter(Boolean).join('\n')}>{item.name}</strong>
+                          {item.isDefault && <span className="model-default-badge"><Check aria-hidden="true" />默认</span>}
+                          {statusBadge && <span className="model-pricing-tag">{statusBadge}</span>}
+                          {activePricing.inferred && <span className="model-pricing-tag" title={activePricing.matchedRef}>参考估算</span>}
                         </div>
                       </td>
 

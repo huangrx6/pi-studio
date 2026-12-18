@@ -1,0 +1,16 @@
+:is(.panel-tabs, .resource-categories, .plugin-status-tabs, .plan-filter-tabs, .rh-job-filters):has(> .tab-indicator) {
+  position: relative;
+}
+.tab-indicator {
+  position: absolute;
+  left: 0;
+  width: 1px;
+  height: 2px;
+  transform-origin: left center;
+  background: var(--accent);
+  pointer-events: none;
+}
+.pi-side-drawer .panel-tabs:has(> .tab-indicator) > button[aria-selected=true]::after { content: none; }
+:is(.plg-workspace, .plan-filters) :is(.resource-categories, .plan-filter-tabs):has(> .tab-indicator) > button[aria-pressed=true],
+.plg-workspace .plugin-status-tabs:has(> .tab-indicator) > button[aria-selected=true],
+.rh-job-filters:has(> .tab-indicator) > button[aria-pressed=true] { border-bottom-color: transparent; }

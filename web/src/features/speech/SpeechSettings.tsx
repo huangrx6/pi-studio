@@ -1,22 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Check,
   CheckCircle2,
   Download,
   ExternalLink,
   FolderUp,
-  Mic,
+  Pencil,
   Plus,
-  RefreshCw,
   ShieldAlert,
   Sparkles,
   Trash2,
-  Volume2,
   X,
 } from 'lucide-react';
 import { SettingsPageHeader } from '../../shared/settings/SettingsPageHeader';
 import { PreferenceGroup, PreferenceRow } from '../../shared/settings/PreferenceGroup';
-import { SegmentedOptions } from '../appearance/appearance-controls';
+import { SegmentedControl } from '../../shared/settings/SegmentedControl';
 import { useSettingsToast } from '../../shared/settings/SettingsToast';
 import { useActionConfirmation } from '../../shared/ui/ConfirmDialog';
 import { Select } from '../../shared/ui/Select';
@@ -38,7 +35,6 @@ import {
   SHORTCUT_ACTIONS,
   comboFromEvent,
   formatShortcut,
-  formatShortcutParts,
   normalizeShortcuts,
   shortcutConflict,
 } from '../../shared/lib/shortcuts';
@@ -54,12 +50,12 @@ import './styles/speech-settings.css';
 
 const TRIGGER_MODES: ReadonlyArray<{ value: SpeechTriggerMode; label: string; hint: (key: string) => string }> = [
   { value: 'auto', label: '自动', hint: (key) => `轻按 ${key} 启停，或按住说话` },
-  { value: 'hold', label: '保持', hint: (key) => `按住 ${key} 说话，松开插入` },
-  { value: 'toggle', label: '切换', hint: (key) => `按一次 ${key} 开始，再按结束` },
+  { value: 'hold', label: '按住说话', hint: (key) => `按住 ${key} 说话，松开插入` },
+  { value: 'toggle', label: '按键启停', hint: (key) => `按一次 ${key} 开始，再按结束` },
 ];
 
 const ENGINE_OPTIONS: ReadonlyArray<{ value: SpeechEngineMode; label: string }> = [
-  { value: 'local', label: '这台电脑' },
+  { value: 'local', label: '本地' },
   { value: 'cloud', label: '云端' },
 ];
 
@@ -171,7 +167,6 @@ export function SpeechSettings({
   // 快捷键录制
   const shortcuts = useMemo(() => normalizeShortcuts(preferences.shortcuts), [preferences.shortcuts]);
   const combo = shortcuts.speechDictation || DEFAULT_SHORTCUTS.speechDictation || 'Mod+E';
-  const comboParts = useMemo(() => formatShortcutParts(combo), [combo]);
   const [recordingShortcut, setRecordingShortcut] = useState(false);
 
   // 麦克风设备与测试
@@ -182,6 +177,7 @@ export function SpeechSettings({
   const micTimerRef = useRef<number | null>(null);
 
   // 云端测试
+  const [customModel, setCustomModel] = useState<string | null>(null);
   const [testingCloud, setTestingCloud] = useState(false);
   const [cloudTestResult, setCloudTestResult] = useState<SpeechCloudTestResult | null>(null);
 
@@ -383,7 +379,7 @@ export function SpeechSettings({
     }
   };
 
-  const handleTestCloud = async () => {
+  const handleTestCloud = async (modelId: string) => {
     if (!state?.settings.cloudProviderId) {
       showToast('请先选择一个云端服务来源。', 'error');
       return;
@@ -393,14 +389,12 @@ export function SpeechSettings({
     try {
       const result = await window.piApi.speechCloudTest({
         providerId: state.settings.cloudProviderId,
-        modelId: state.settings.cloudModelId,
+        modelId,
       });
       setCloudTestResult(result);
-      showToast(result.message, result.ok ? 'info' : 'error');
     } catch (error) {
       const message = errorText(error) || '连接测试失败。';
       setCloudTestResult({ ok: false, latencyMs: 0, message });
-      showToast(message, 'error');
     } finally {
       setTestingCloud(false);
     }
@@ -460,7 +454,7 @@ export function SpeechSettings({
   if (!state) {
     return (
       <div className="settings-preference-page speech-settings-page">
-        <SettingsPageHeader iconPosition="end" iconName="speech" title="语音" meta="在任意面板中用说话代替打字。" />
+        <SettingsPageHeader title="语音" />
         {loading ? <PageLoading>正在加载语音设置…</PageLoading> : (
           <div className="settings-load-error">
             <p role="alert">无法读取语音设置。</p>
@@ -488,6 +482,16 @@ export function SpeechSettings({
     })),
   ];
 
+  const preset = state.cloudModelPresets.find(item => item.id === settings.cloudModelId);
+  const editingCustom = customModel !== null || !preset;
+  const modelId = (customModel ?? settings.cloudModelId).trim();
+  const commitCustomModel = async () => {
+    if (modelId && modelId !== settings.cloudModelId) {
+      await updateSettings({ cloudModelId: modelId });
+    }
+    setCustomModel(current => current === customModel ? null : current);
+  };
+
   const cleanupModelOptions = [
     { value: '', label: '跟随命名模型 / 默认模型' },
     ...models.map((item) => ({
@@ -508,16 +512,14 @@ export function SpeechSettings({
   const activeCloudProvider = state.cloudProviders.find((item) => item.id === settings.cloudProviderId);
   const activeLocalModel = state.localModels.find((item) => item.id === settings.localModelId);
 
-  const statusPill = !settings.enabled
-    ? { label: '已关闭', tone: 'muted' }
-    : state.ready
-      ? {
-        label: `已就绪 · ${settings.engine === 'cloud'
-          ? (activeCloudProvider?.name || '云端')
-          : (activeLocalModel?.name || '本地')}`,
-        tone: 'ready',
-      }
-      : { label: settings.engine === 'cloud' ? '需配置来源' : '请下载本地模型', tone: 'pending' };
+  const statusPill = state.ready
+    ? {
+      label: `已就绪 · ${settings.engine === 'cloud'
+        ? (activeCloudProvider?.name || '云端')
+        : (activeLocalModel?.name || '本地')}`,
+      tone: 'ready',
+    }
+    : { label: settings.engine === 'cloud' ? '需配置来源' : '请下载本地模型', tone: 'pending' };
 
   const handleToggleEnabled = () => {
     const nextEnabled = !settings.enabled;
@@ -536,20 +538,14 @@ export function SpeechSettings({
 
   return (
     <div className="settings-preference-page speech-settings-page">
-      <SettingsPageHeader
-        iconPosition="end"
-        iconName="speech"
-        title="语音"
-        meta="在任意面板中用说话代替打字。"
-      />
+      <SettingsPageHeader title="语音" />
 
       <div className="settings-preference-groups speech-settings">
         {micPermissionDenied && (
           <div className="speech-permission-banner" role="alert">
             <ShieldAlert size={16} aria-hidden="true" />
             <div className="speech-permission-copy">
-              <strong>需要麦克风权限</strong>
-              <span>在 macOS「系统设置 → 隐私与安全性 → 麦克风」中允许 Weave 访问。</span>
+              <span>请在「系统设置 → 隐私与安全性 → 麦克风」中允许 Weave 访问。</span>
             </div>
             <button
               type="button"
@@ -564,52 +560,37 @@ export function SpeechSettings({
 
         {/* 1. 听写总控 */}
         <PreferenceGroup
-          title="听写"
-          actions={
-            <span className={`speech-status-pill is-${statusPill.tone}`}>
-              {statusPill.label}
-            </span>
-          }
+          title="语音听写"
+          description={settings.engine === 'local' ? '音频仅在本机处理' : '音频发送至所选云端服务，本机不保存录音'}
+          actions={<>
+            {settings.enabled && <span className={`speech-status-pill is-${statusPill.tone}`}>{statusPill.label}</span>}
+            <SpeechSwitch
+              checked={settings.enabled}
+              disabled={saving}
+              label="启用语音听写"
+              onToggle={handleToggleEnabled}
+            />
+          </>}
         >
-          <PreferenceRow
-            title="启用听写"
-            description={settings.engine === 'local'
-              ? '模型在本机运行，音频不会离开这台电脑'
-              : '通过所选云端转写，原始音频不落盘'}
-            control={
-              <SpeechSwitch
-                checked={settings.enabled}
-                disabled={saving}
-                label="启用语音听写"
-                onToggle={handleToggleEnabled}
-              />
-            }
-          />
-
           <PreferenceRow
             title="快捷键"
             control={
-              <div className="speech-shortcut-control">
-                <span className="speech-kbd-group" aria-label={formatShortcut(combo)}>
-                  {comboParts.map((part, idx) => <kbd key={idx}>{part}</kbd>)}
-                </span>
-                <button
-                  type="button"
-                  className={`settings-outline speech-inline-btn ${recordingShortcut ? 'is-recording' : ''}`}
-                  data-shortcut-recording={recordingShortcut ? 'true' : undefined}
-                  onClick={() => setRecordingShortcut((prev) => !prev)}
-                >
-                  {recordingShortcut ? '按下组合键…' : '更改'}
-                </button>
-              </div>
+              <button
+                type="button"
+                className={`settings-outline speech-inline-btn speech-shortcut${recordingShortcut ? ' is-recording' : ''}`}
+                data-shortcut-recording={recordingShortcut ? 'true' : undefined}
+                aria-label={recordingShortcut ? '取消录制快捷键' : `更改听写快捷键 ${formatShortcut(combo)}`}
+                onClick={() => setRecordingShortcut((prev) => !prev)}
+              >
+                {recordingShortcut ? '按下组合键…' : <><kbd>{formatShortcut(combo)}</kbd><Pencil aria-hidden="true" /></>}
+              </button>
             }
           />
-
           <PreferenceRow
             title="触发模式"
             description={activeModeSpec.hint(formatShortcut(combo))}
             control={
-              <SegmentedOptions
+              <SegmentedControl
                 label="听写触发模式"
                 value={settings.triggerMode}
                 options={TRIGGER_MODES.map(({ value, label }) => ({ value, label }))}
@@ -623,11 +604,15 @@ export function SpeechSettings({
         <PreferenceGroup
           title="语音模型"
           actions={
-            <SegmentedOptions
+            <SegmentedControl
               label="语音模型运行位置"
               value={settings.engine}
               options={ENGINE_OPTIONS}
-              onChange={(value) => void updateSettings({ engine: value })}
+              onChange={(value) => {
+                setCloudTestResult(null);
+                setCustomModel(null);
+                void updateSettings({ engine: value });
+              }}
             />
           }
         >
@@ -666,15 +651,14 @@ export function SpeechSettings({
                     >
                       <div className="speech-model-name-col" role="cell">
                         <div className="speech-model-title-line">
-                          <strong>{model.name}</strong>
+                          <strong title={model.description}>{model.name}</strong>
                           {model.recommended && <span className="speech-badge is-recommended">推荐</span>}
                           {isSelected && <span className="speech-badge is-active-model">使用中</span>}
                         </div>
-                        <p>{model.description}</p>
                         {progress && (
                           <div className="speech-download-progress">
                             <div className="speech-download-bar-track">
-                              <div className="speech-download-bar-fill" style={{ width: `${progress.percent}%` }} />
+                              <div className="speech-download-bar-fill" style={{ transform: `scaleX(${progress.percent / 100})` }} />
                             </div>
                             <span>
                               {progress.stage === 'verifying'
@@ -702,11 +686,7 @@ export function SpeechSettings({
                           </button>
                         ) : model.installed ? (
                           <div className="speech-inline-group">
-                            {isSelected ? (
-                              <span className="speech-selected-check" aria-label="当前使用中">
-                                <Check size={14} aria-hidden="true" />
-                              </span>
-                            ) : (
+                            {!isSelected && (
                               <button
                                 type="button"
                                 className="settings-outline speech-inline-btn"
@@ -728,7 +708,7 @@ export function SpeechSettings({
                         ) : (
                           <button
                             type="button"
-                            className={model.recommended ? 'primary-button speech-inline-btn' : 'settings-outline speech-inline-btn'}
+                            className="settings-outline speech-inline-btn"
                             onClick={() => void handleDownloadModel(model.id, model.name)}
                           >
                             <Download size={12} aria-hidden="true" />
@@ -745,10 +725,10 @@ export function SpeechSettings({
             <div className="speech-cloud-panel">
               <PreferenceRow
                 title="服务来源"
-                description="复用已配置的 OpenAI 兼容密钥"
                 control={
-                  <div className="speech-inline-group">
+                  <div className="speech-field-actions">
                     <Select
+                      disabled={testingCloud}
                       label="云端语音服务来源"
                       value={settings.cloudProviderId}
                       options={cloudProviderOptions}
@@ -758,7 +738,7 @@ export function SpeechSettings({
                       }}
                     />
                     <button type="button" className="settings-outline speech-inline-btn" onClick={onOpenModels}>
-                      管理密钥
+                      管理来源
                     </button>
                   </div>
                 }
@@ -766,69 +746,83 @@ export function SpeechSettings({
 
               <PreferenceRow
                 title="转写模型"
-                description="支持常用预设或自定义模型 ID"
                 control={
-                  <div className="speech-inline-group">
-                    <input
-                      type="text"
-                      className="settings-input speech-model-input"
-                      value={settings.cloudModelId}
-                      placeholder="gpt-4o-mini-transcribe"
-                      spellCheck={false}
-                      onChange={(event) => setState((prev) => prev
-                        ? { ...prev, settings: { ...prev.settings, cloudModelId: event.target.value } }
-                        : prev)}
-                      onBlur={(event) => void updateSettings({ cloudModelId: event.target.value })}
-                      onKeyDown={(event) => {
-                        if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
-                          event.preventDefault();
-                          const nextModel = event.currentTarget.value;
-                          void updateSettings({ cloudModelId: nextModel }).then(() => {
-                            if (settings.cloudProviderId) void handleTestCloud();
-                          });
+                  <div className="speech-field-actions">
+                    <Select
+                      label="转写模型"
+                      disabled={testingCloud}
+                      value={editingCustom ? '' : settings.cloudModelId}
+                      options={[
+                        ...state.cloudModelPresets.map(item => ({ value: item.id, label: item.label, title: item.description })),
+                        { value: '', label: '自定义模型' },
+                      ]}
+                      onChange={value => {
+                        setCloudTestResult(null);
+                        if (!value) {
+                          setCustomModel(preset ? '' : settings.cloudModelId);
+                        } else {
+                          setCustomModel(null);
+                          void updateSettings({ cloudModelId: value });
                         }
                       }}
                     />
                     <button
                       type="button"
                       className="settings-outline speech-inline-btn"
-                      disabled={testingCloud || !settings.cloudProviderId}
-                      onClick={() => void handleTestCloud()}
+                      aria-label="测试转写模型"
+                      disabled={testingCloud || !settings.cloudProviderId || !modelId}
+                      onClick={() => void handleTestCloud(modelId)}
                     >
-                      <RefreshCw size={13} className={testingCloud ? 'is-spinning' : ''} aria-hidden="true" />
                       {testingCloud ? '测试中…' : '测试'}
                     </button>
                   </div>
                 }
               />
-
-              <div className="speech-preset-strip">
-                <div className="speech-preset-chips">
-                  {state.cloudModelPresets.map((preset) => (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      className={`speech-chip ${settings.cloudModelId === preset.id ? 'is-active' : ''}`}
-                      title={preset.description}
-                      onClick={() => void updateSettings({ cloudModelId: preset.id })}
-                    >
-                      {preset.label}
-                    </button>
-                  ))}
-                </div>
-                {cloudTestResult && (
-                  <p className={`speech-test-result ${cloudTestResult.ok ? 'is-ok' : 'is-error'}`}>
-                    {cloudTestResult.ok && <CheckCircle2 size={13} aria-hidden="true" />}
-                    {cloudTestResult.message}
-                  </p>
-                )}
-              </div>
+              {editingCustom && (
+                <PreferenceRow
+                  title="模型 ID"
+                  control={
+                    <input
+                      type="text"
+                      className="settings-input speech-model-input"
+                      aria-label="自定义转写模型 ID"
+                      value={customModel ?? settings.cloudModelId}
+                      autoFocus={customModel !== null}
+                      placeholder="输入模型 ID"
+                      spellCheck={false}
+                      disabled={testingCloud}
+                      onChange={event => {
+                        setCustomModel(event.target.value);
+                        setCloudTestResult(null);
+                      }}
+                      onBlur={commitCustomModel}
+                      onKeyDown={event => {
+                        if (event.nativeEvent.isComposing) return;
+                        if (event.key === 'Escape') {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          setCustomModel(null);
+                        } else if (event.key === 'Enter') {
+                          event.preventDefault();
+                          event.currentTarget.blur();
+                          if (settings.cloudProviderId && modelId) void handleTestCloud(modelId);
+                        }
+                      }}
+                    />
+                  }
+                />
+              )}
+              {cloudTestResult && (
+                <p role="status" className={`speech-test-result ${cloudTestResult.ok ? 'is-ok' : 'is-error'}`}>
+                  {cloudTestResult.ok && <CheckCircle2 size={13} aria-hidden="true" />}
+                  {cloudTestResult.message}
+                </p>
+              )}
             </div>
           )}
 
           <PreferenceRow
             title="语言"
-            description="优先识别语种与推荐评分依据"
             control={
               <Select
                 label="听写语言"
@@ -841,12 +835,11 @@ export function SpeechSettings({
         </PreferenceGroup>
 
         {/* 3. 麦克风 */}
-        <PreferenceGroup title="麦克风" summary={`${activeDeviceLabel} · 静音 ${silenceLabel}后停止`} defaultOpen>
+        <PreferenceGroup title="麦克风" summary={`${activeDeviceLabel} · ${settings.silenceTimeoutSec ? `静音 ${silenceLabel}后停止` : '不自动停止'}`} defaultOpen>
           <PreferenceRow
             title="输入设备"
-            description="默认跟随系统设置"
             control={
-              <div className="speech-inline-group">
+              <div className="speech-field-actions">
                 <Select
                   label="麦克风输入设备"
                   value={settings.microphoneDeviceId}
@@ -856,9 +849,9 @@ export function SpeechSettings({
                 <button
                   type="button"
                   className={`settings-outline speech-inline-btn ${testingMic ? 'is-active' : ''}`}
+                  aria-label={testingMic ? '停止麦克风测试' : '测试麦克风'}
                   onClick={() => void handleToggleMicTest()}
                 >
-                  {testingMic ? <Volume2 size={13} aria-hidden="true" /> : <Mic size={13} aria-hidden="true" />}
                   {testingMic ? '停止' : '测试'}
                 </button>
               </div>
@@ -869,14 +862,13 @@ export function SpeechSettings({
             <div className="speech-mic-meter" aria-label="麦克风实时音量">
               <span>请说话：</span>
               <div className="speech-mic-meter-track">
-                <div className="speech-mic-meter-fill" style={{ width: `${Math.round(micLevel * 100)}%` }} />
+                <div className="speech-mic-meter-fill" style={{ transform: `scaleX(${Math.round(micLevel * 100) / 100})` }} />
               </div>
             </div>
           )}
 
           <PreferenceRow
             title="静音后停止"
-            description="停止说话时自动结束听写"
             control={
               <Select
                 label="静音后自动停止时间"
@@ -890,13 +882,12 @@ export function SpeechSettings({
 
         {/* 4. 词语 */}
         <PreferenceGroup
-          title="词语"
+          title="词汇"
           summary={`${settings.removeFillers ? '移除语气词' : '保留语气词'} · ${totalVocabCount} 个词条`}
           defaultOpen
         >
           <PreferenceRow
             title="移除语气词"
-            description="去掉“嗯”“呃”“啊”等填充词"
             control={
               <SpeechSwitch
                 checked={settings.removeFillers}
@@ -908,13 +899,13 @@ export function SpeechSettings({
           />
 
           <PreferenceRow
-            title="将仓库名用作提示"
-            description={state.repoHints.length > 0 ? `当前：${state.repoHints.join('、')}` : '帮助识别当前仓库名称'}
+            title="用仓库名辅助识别"
+            description={settings.useRepoNameHint && state.repoHints.length > 0 ? state.repoHints.join('、') : undefined}
             control={
               <SpeechSwitch
                 checked={settings.useRepoNameHint}
                 disabled={saving}
-                label="将仓库名用作提示"
+                label="用仓库名辅助识别"
                 onToggle={() => void updateSettings({ useRepoNameHint: !settings.useRepoNameHint })}
               />
             }
@@ -924,31 +915,17 @@ export function SpeechSettings({
             <div className="speech-vocab-head">
               <div>
                 <h3>自定义词汇</h3>
-                <p>纠正专有名称与代码术语的拼写</p>
               </div>
               <div className="speech-inline-group">
-                <div className="settings-segments" role="tablist" aria-label="词汇作用域">
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-pressed={vocabScope === 'global'}
-                    aria-selected={vocabScope === 'global'}
-                    onClick={() => setVocabScope('global')}
-                  >
-                    个人 · {state.vocabulary.global.length}
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    disabled={!workspace}
-                    aria-pressed={vocabScope === 'workspace'}
-                    aria-selected={vocabScope === 'workspace'}
-                    onClick={() => setVocabScope('workspace')}
-                    title={workspace || '请先打开工作区'}
-                  >
-                    {repoLabel || '当前仓库'} · {state.vocabulary.workspace.length}
-                  </button>
-                </div>
+                <SegmentedControl
+                  label="词汇作用域"
+                  value={vocabScope}
+                  options={[
+                    { value: 'global', label: `个人 · ${state.vocabulary.global.length}` },
+                    { value: 'workspace', label: `仓库 · ${state.vocabulary.workspace.length}`, disabled: !workspace, title: workspace || '请先打开工作区' },
+                  ]}
+                  onChange={setVocabScope}
+                />
                 {vocabScope === 'workspace' && workspace && state.vocabulary.workspace.length > 0 && (
                   <button
                     type="button"
@@ -974,11 +951,11 @@ export function SpeechSettings({
               <input
                 type="text"
                 className="settings-input"
-                placeholder="听成（可选，逗号分隔）"
+                placeholder="常见误识别（可选，逗号分隔）"
                 value={misheardInput}
                 onChange={(event) => setMisheardInput(event.target.value)}
               />
-              <button type="submit" className="settings-outline speech-inline-btn" disabled={addingVocab}>
+              <button type="submit" className="settings-outline speech-inline-btn" disabled={addingVocab || !termInput.trim()}>
                 <Plus size={13} aria-hidden="true" />
                 添加
               </button>
@@ -1031,7 +1008,7 @@ export function SpeechSettings({
 
         {/* 5. 整理 */}
         <PreferenceGroup
-          title="整理"
+          title="听写后处理"
           summary={settings.aiCleanupEnabled
             ? (settings.aiCleanupStyle === 'structured' ? 'AI 整理 · 清晰排版' : 'AI 整理 · 克制修正')
             : '已关闭'}
@@ -1039,7 +1016,7 @@ export function SpeechSettings({
         >
           <PreferenceRow
             title="AI 整理"
-            description="修正标点与口头更正；仅发送纯文本给 Pi，从不发送音频"
+            description="仅发送文字给 Pi，修正标点和口误"
             control={
               <SpeechSwitch
                 checked={settings.aiCleanupEnabled}
@@ -1054,7 +1031,7 @@ export function SpeechSettings({
             <>
               <PreferenceRow
                 title="整理模型"
-                description="超时 6 秒自动回退原文"
+                description="超过 6 秒保留原文"
                 control={
                   <Select
                     label="AI 整理模型"
@@ -1080,14 +1057,13 @@ export function SpeechSettings({
         </PreferenceGroup>
 
         {/* 6. 高级 */}
-        <PreferenceGroup
-          title="高级"
+        {settings.engine === 'local' && <PreferenceGroup
+          title="本地性能"
           summary={`${settings.useGpu ? '使用 GPU' : '仅 CPU'} · 驻留 ${keepLoadedLabel}`}
-          defaultOpen={settings.engine === 'local'}
         >
           <PreferenceRow
             title="使用 GPU"
-            description="本地听写导致卡顿时可关闭（异常时自动回退 CPU）"
+            description="异常时自动切换至 CPU"
             control={
               <SpeechSwitch
                 checked={settings.useGpu}
@@ -1100,7 +1076,6 @@ export function SpeechSettings({
 
           <PreferenceRow
             title="保持模型加载"
-            description="驻留期间可立即开始听写"
             control={
               <Select
                 label="保持模型加载时长"
@@ -1110,7 +1085,7 @@ export function SpeechSettings({
               />
             }
           />
-        </PreferenceGroup>
+        </PreferenceGroup>}
 
         {state.recentHistory.length > 0 && (
           <PreferenceGroup title="最近听写" summary={`${state.recentHistory.length} 条（仅存内存）`}>

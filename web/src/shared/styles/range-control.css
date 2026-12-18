@@ -65,7 +65,7 @@
   margin-top: calc((var(--range-track-size) - var(--range-thumb-size)) / 2);
   border: 2px solid var(--accent);
   border-radius: 50%;
-  background: var(--on-button);
+  background: var(--on-accent);
   box-shadow: var(--settings-thumb-shadow);
 }
 .settings-range-control input::-moz-range-thumb {
@@ -74,7 +74,7 @@
   height: var(--range-thumb-size);
   border: 2px solid var(--accent);
   border-radius: 50%;
-  background: var(--on-button);
+  background: var(--on-accent);
   box-shadow: var(--settings-thumb-shadow);
 }
 
@@ -95,7 +95,7 @@
     --settings-range-track: GrayText;
     --accent: Highlight;
     --focus-color: Highlight;
-    --on-button: Canvas;
+    --on-accent: Canvas;
   }
   .settings-range-control input:disabled { --accent: GrayText; }
 }

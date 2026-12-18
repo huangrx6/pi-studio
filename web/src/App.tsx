@@ -1,3 +1,5 @@
+import { changeStudioPage } from './shared/lib/studio-transition';
+import { UpdateEntry } from './features/update/UpdateEntry';
 import { PanelProvider } from './shared/ui/PanelDock';
 import { seedTemporaryChat } from './features/temporary-chat/temporary-chat-store';
 import { ModelPickerContext } from './features/models/model-picker-context';
@@ -44,23 +46,24 @@ import { trackDismissFocus } from './shared/lib/keyboard-navigation';
 import { useLaunchScreen } from './shell/hooks/useLaunchScreen';
 import { useConversationController } from './shell/hooks/useConversationController';
 import { MarkdownActions } from './shared/markdown/markdown-actions';
+import { loadPluginHub, loadSettings, loadTemporaryChat } from './shell/spatial/spaceLoaders';
 import { preloadFilePreview } from './shared/files/DeferredFilePreview';
 import { errorText } from './shared/lib/error-text';
 import { PageLoading } from './shared/ui/PageLoading';
 
-const PluginHubCanvas = lazy(() => import('./features/plugins/PluginHubCanvas').then(module => ({ default: module.PluginHubCanvas })));
-const TemporaryChatCanvas = lazy(() => import('./features/temporary-chat/TemporaryChatCanvas').then(module => ({ default: module.TemporaryChatCanvas })));
+const PluginHubCanvas = lazy(() => loadPluginHub().then(module => ({ default: module.PluginHubCanvas })));
+const TemporaryChatCanvas = lazy(() => loadTemporaryChat().then(module => ({ default: module.TemporaryChatCanvas })));
 const PlansCanvas = lazy(() => import('./features/plans/PlansCanvas').then(module => ({ default: module.PlansCanvas })));
 const RemoteHostsCanvas = lazy(() => import('./features/remote-hosts/RemoteHostsCanvas').then(module => ({ default: module.RemoteHostsCanvas })));
 const MobileCanvas = lazy(() => import('./features/mobile/MobileCanvas').then(module => ({ default: module.MobileCanvas })));
-const SettingsOverlay = lazy(() => import('./shell/settings/SettingsOverlay').then(module => ({ default: module.SettingsOverlay })));
+const SettingsOverlay = lazy(() => loadSettings().then(module => ({ default: module.SettingsOverlay })));
 const SettingsEditorDialog = lazy(() => import('./shell/settings/SettingsEditorDialog').then(module => ({ default: module.SettingsEditorDialog })));
 const LogViewerModal = lazy(() => import('./features/logs/LogViewerModal').then(module => ({ default: module.LogViewerModal })));
 const ProjectLauncherModal = lazy(() => import('./shell/sidebar/ProjectLauncherModal').then(module => ({ default: module.ProjectLauncherModal })));
 const RemoteWorkspaceBrowserDrawer = lazy(() => import('./features/remote-hosts/RemoteWorkspaceBrowserDrawer').then(module => ({ default: module.RemoteWorkspaceBrowserDrawer })));
 
 function preloadDeferredSettingsTab(id: string) {
-  void import('./shell/settings/SettingsOverlay')
+  void loadSettings()
     .then(module => module.preloadSettingsTab(id))
     .catch(() => {});
 }
@@ -87,6 +90,7 @@ export function App() {
     preferences,
     handleBackgroundUnavailable,
     updateSnapshot,
+    updateProgress,
     openUpdateDialog,
     updateDialogOpen,
     closeUpdateDialog,
@@ -352,6 +356,12 @@ export function App() {
   }, [runInWorkbench, selectSection]);
   const [catalogVisit, setCatalogVisit] = useState(0);
   const [logViewerOpen, setLogViewerOpen] = useState<boolean>();
+  const showPlansView = useCallback((view: PlansView) => {
+    void changeStudioPage('capabilities', () => setPlansView(view));
+  }, []);
+  const showMobileView = useCallback((view: MobileView) => {
+    void changeStudioPage('capabilities', () => setMobileView(view));
+  }, []);
   const handleSelectPluginSection = useCallback((nextSection: PluginWorkspaceSection) => {
     if (nextSection === 'plugins') setCatalogVisit(visit => visit + 1);
     void settingsWorkspace.controller.selectPluginSection(nextSection);
@@ -359,12 +369,11 @@ export function App() {
   const openLaunchableApp = useCallback((panelId: string) => {
     void openExtensionPanel(panelId);
   }, [openExtensionPanel]);
-  const renderSettingsNavigation = (collapsed: boolean, onCollapsedChange: (closed: boolean) => void) => <SettingsNavigation
+  const renderSettingsNavigation = () => <SettingsNavigation
     pages={settingsPages}
     activeId={settingsTab}
-    searchShortcut={preferences.shortcuts.palette} onPreload={preloadDeferredSettingsTab}
+    onPreload={preloadDeferredSettingsTab}
     onSelect={id => { void settingsWorkspace.controller.selectSettingsTab(id as SettingsTab); }}
-    collapsed={collapsed} onCollapsedChange={onCollapsedChange}
   />;
 
   const openSettingsPage = useCallback((page?: Parameters<typeof openSettings>[0]) => {
@@ -597,6 +606,9 @@ export function App() {
     });
     return true;
   }, [settingsOpen, closeSettings, section, appHubOpen, selectSection, workbench, composerEditorRef, setPrompt]);
+  const showDraft = (id: string) => {
+    if (id !== temporaryId) void changeStudioPage('project', () => openTemporaryHistory(id));
+  };
   return (
     <PanelProvider>
     <GitRepositoryContext.Provider value={repositories}>
@@ -644,14 +656,21 @@ export function App() {
         onWorkspaceChange={foundation.changeWorkspace}
         onCloseSettings={closeSettings}
         onCloseScratchpad={closeScratchpad}
-        onNewScratchpad={openTemporaryChat}
-        scratchHistory={{ active: temporaryId, items: temporaryHistory, open: openTemporaryHistory }}
+        onNewScratchpad={() => void changeStudioPage('project', () => openTemporaryChat())}
+        theme={preferences.theme}
+        onThemeChange={(nextTheme) => foundation.updatePreference('theme', nextTheme)}
+        onToggleToolWindow={foundation.toggleToolWindow}
+        onOpenTerminal={() => foundation.openTerminalTab(true)}
+        onOpenBrowser={() => openBrowserTab()}
+        onOpenUpdateDialog={openUpdateDialog}
+        scratchHistory={{ active: temporaryId, items: temporaryHistory, open: showDraft }}
         scratchHistoryList={<TemporaryHistoryList scratchpad
           activeId={temporaryId} history={temporaryHistory} archivedHistory={archivedTemporaryHistory}
           loading={temporaryHistoryLoading} error={temporaryHistoryError} onRetry={refreshTemporaryHistory}
-          onOpen={openTemporaryHistory} onRename={renameTemporaryHistory}
+          onOpen={showDraft} onRename={renameTemporaryHistory}
           onArchive={archiveTemporaryHistory} onDelete={deleteTemporaryHistory}
         />}
+        updateEntry={!updateDialogOpen && <UpdateEntry state={updateSnapshot.state} progress={updateProgress} onOpen={openUpdateDialog} />}
         renderSettingsNavigation={renderSettingsNavigation}
         settingsLinks={settingsOpen ? settingsPages.map(({ id, label, group, icon }) => ({
           id, label, group, icon, active: settingsTab === id, select: () => void settingsWorkspace.controller.selectSettingsTab(id),
@@ -692,7 +711,7 @@ export function App() {
         renderPlans={() => (<>
           <PlansCanvas
             view={plansView}
-            onViewChange={setPlansView}
+            onViewChange={showPlansView}
             workspaces={workspaces}
             currentWorkspace={workspace}
             onReloadProjects={loadState}
@@ -707,7 +726,7 @@ export function App() {
             view={mobileView}
             sidebarCollapsed={false}
             onExpandSidebar={() => {}}
-            onSelectView={setMobileView}
+            onSelectView={showMobileView}
             onOpenMobileSettings={() => void settingsWorkspace.controller.openSettings('mobile')}
           />
         </>)}
@@ -780,6 +799,7 @@ export function App() {
                 about={{
                   snapshot: updateSnapshot,
                   runtime: settingsData?.runtimeVersions,
+                  updatesOpen: updateDialogOpen,
                   onOpenUpdates: openUpdateDialog,
                 }}
               />

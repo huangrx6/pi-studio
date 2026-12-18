@@ -3,26 +3,30 @@ import { Accordion } from '../../shared/ui/Accordion';
 import { useState, type ReactNode } from 'react';
 import {
   AlertTriangle,
+  Copy,
+  Cpu,
   Info,
+  LayoutGrid,
   Package,
   RotateCw,
-  Settings,
+  Settings2,
+  Shield,
   ShieldCheck,
   ShieldX,
   Trash2,
-  X,
 } from 'lucide-react';
 import type { ExtensionHostItem } from '../../types/extension-types';
 import {
   extensionContributionCount,
   extensionScopeLabel,
+  extensionSourceLabel,
   extensionStateLabel,
   extensionStateTone,
   extensionTierLabel,
 } from './extension-presentation';
 import { DetailDialog } from '../../shared/ui/DetailDialog';
-import { PackageIcon } from '../../shared/ui/PackageIcon';
-import { SettingsToast } from '../../shared/settings/SettingsToast';
+import { ExtensionIdentityIcon } from './ExtensionIdentityIcon';
+import { SettingsToast, toast } from '../../shared/settings/SettingsToast';
 import { isPluginOwnedResource } from '../../shared/lib/plugin-ownership.ts';
 import './styles/extension-detail.css';
 
@@ -54,6 +58,38 @@ function dateText(timestamp: number | undefined) {
   }).format(new Date(timestamp));
 }
 
+function DetailValue({ label, value, path = false }: { label: string; value: string; path?: boolean }) {
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(value);
+      toast.success(`${label}已复制`);
+    } catch {
+      toast.error('复制失败，请手动选择文本复制');
+    }
+  }
+
+  return <div className="extension-detail-value">
+    {path ? <PathLabel path={value} /> : <code>{value}</code>}
+    <button type="button" className="icon-button" title={`复制${label}`} aria-label={`复制${label}`} onClick={copy}>
+      <Copy aria-hidden="true" />
+    </button>
+  </div>;
+}
+
+function CapabilityEntry({ title, identifier, description }: {
+  title?: string;
+  identifier?: string;
+  description?: string;
+}) {
+  return <dd>
+    <div className="extension-capability-name">
+      {title && <span>{title}</span>}
+      {identifier && <code>{identifier}</code>}
+    </div>
+    {description && <small>{description}</small>}
+  </dd>;
+}
+
 function CapabilityDisclosure({ expanded, summary, children }: {
   expanded?: boolean;
   summary: string;
@@ -61,7 +97,7 @@ function CapabilityDisclosure({ expanded, summary, children }: {
 }) {
   const [choice, setChoice] = useState<boolean>();
   const open = choice ?? Boolean(expanded);
-  return <Accordion className="extension-detail-capabilities" summary="提供的能力" badge={summary}
+  return <Accordion longContent className="extension-detail-capabilities" summary={<><LayoutGrid aria-hidden="true" />提供的能力</>} badge={summary}
     compact open={open} onToggle={event => {
       // Only an explicit toggle should override the default for each panel size.
       if (event.currentTarget.open !== open) setChoice(event.currentTarget.open);
@@ -133,18 +169,8 @@ export function ExtensionDetailDialog({
   const contentHash = item.contentHash?.trim();
   const versionHash = installation?.sha256?.trim();
 
-  return <DetailDialog side itemKey={item.id} label="扩展详情" className="extension-detail-dialog" onClose={onClose}>
-    {(close, tools, expanded) => <>
-    <header className="detail-header extension-detail-topbar">
-      <div className="extension-detail-topbar-meta">
-        <span className="extension-detail-topbar-label">扩展详情</span>
-        <code className="extension-detail-topbar-id" title={item.id}>{item.id}</code>
-      </div>
-      <div className="extension-detail-window-controls">
-        {tools}
-        <button type="button" className="icon-button" aria-label="关闭扩展详情" onClick={close}><X aria-hidden="true" /></button>
-      </div>
-    </header>
+  return <DetailDialog side layout="list" closeLabel="关闭扩展详情" itemKey={item.id} label="扩展详情" className="extension-detail-dialog" onClose={onClose}>
+    {(close, expanded) => <>
     {refreshError && <SettingsToast tone="error" message={refreshError}>
       <button type="button" className="settings-outline" disabled={refreshing} onClick={onRefresh}>
         {refreshing ? '正在刷新…' : '刷新扩展状态'}
@@ -154,8 +180,11 @@ export function ExtensionDetailDialog({
       <div className="extension-detail-hero">
         <div className="extension-enable-row">
           <div className="extension-detail-heading-row">
-            <span className="detail-icon" aria-hidden="true"><PackageIcon source={item.iconDataUrl} /></span>
-            <h2 title={item.name}>{item.name}</h2>
+            <span className="detail-icon" aria-hidden="true"><ExtensionIdentityIcon item={item} /></span>
+            <div className="extension-detail-identity">
+              <h2 title={item.name}>{item.name}</h2>
+              <div className="extension-detail-sub">{[publisher, 'v' + item.version, extensionScopeLabel(item.scope)].filter(Boolean).join(' · ')}</div>
+            </div>
           </div>
           <div className="extension-enable-controls">
             <span className={`extension-detail-state is-${stateTone}`}>{extensionStateLabel(item)}</span>
@@ -164,7 +193,6 @@ export function ExtensionDetailDialog({
               title={disableBlocked ? item.disableBlockedReason : undefined} onClick={() => onToggle(item, !item.enabled)}><span /></button>
           </div>
         </div>
-        <div className="extension-detail-sub">{[publisher, 'v' + item.version, extensionScopeLabel(item.scope)].filter(Boolean).join(' · ')}</div>
         {item.manifest?.description && <p className="extension-detail-desc">{item.manifest.description}</p>}
         {disableBlocked && item.disableBlockedReason && <p className="extension-detail-action-note">{item.disableBlockedReason}</p>}
       </div>
@@ -176,114 +204,84 @@ export function ExtensionDetailDialog({
         {settingsPanel}
       </section>}
       {displaySettings}
-      <div className="extension-detail-disclosures">
-        {hasCapabilities && <CapabilityDisclosure key={item.id} expanded={expanded} summary={capabilitySummaryParts.join(' · ')}>
-          <div className="extension-detail-disclosure-body">
-            {(contributedPanels.length > 0 || contributedCommands.length > 0 || contributedComposer.length > 0) && (
-              <section className="extension-detail-subsection">
-                <h4>界面与命令 <span>{contributedPanels.length + contributedCommands.length + contributedComposer.length}</span></h4>
-                <ul className="extension-capability-list">
-                  {contributedPanels.map((panel) => (
-                    <li key={`panel:${panel.id}`}>
-                      <div className="extension-capability-head">
-                        <strong>{panel.title || panel.id}</strong>
-                        <span className="extension-capability-tag">{panel.slot === 'tool.view' ? '工具面板视图' : panel.slot === 'status.detail' ? '状态栏详情' : '会话摘要'}</span>
-                      </div>
-                      {panel.description && <small>{panel.description}</small>}
-                    </li>
-                  ))}
-                  {contributedCommands.map((cmd) => (
-                    <li key={`cmd:${cmd.id}`}>
-                      <div className="extension-capability-head">
-                        <code>/{cmd.id}</code>
-                        {cmd.title && <span>{cmd.title}</span>}
-                        <span className="extension-capability-tag">快捷命令</span>
-                      </div>
-                      {cmd.description && <small>{cmd.description}</small>}
-                    </li>
-                  ))}
-                  {contributedComposer.map((act) => (
-                    <li key={`composer:${act.id}`}>
-                      <div className="extension-capability-head">
-                        <strong>{act.title || act.id}</strong>
-                        <span className="extension-capability-tag">输入动作</span>
-                      </div>
-                      {act.description && <small>{act.description}</small>}
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            )}
-            {contributedTools.length > 0 && (
-              <section className="extension-detail-subsection">
-                <h4>扩展工具 <span>{contributedTools.length} 项</span></h4>
-                <ul className="extension-capability-list">
-                  {contributedTools.map((tool) => (
-                    <li key={tool.name}>
-                      <div className="extension-capability-head">
-                        <code>{tool.name}</code>
-                      </div>
-                      {tool.description && <small>{tool.description}</small>}
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            )}
-            {contributedDataSources.length > 0 && (
-              <section className="extension-detail-subsection">
-                <h4>数据源 <span>{contributedDataSources.length}</span></h4>
-                <ul className="extension-capability-list">
-                  {contributedDataSources.map((src) => (
-                    <li key={`ds:${src.id}`}>
-                      <div className="extension-capability-head">
-                        <code>{src.id}</code>
-                        {src.title && <span>{src.title}</span>}
-                      </div>
-                      {src.description && <small>{src.description}</small>}
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            )}
-          </div>
+      <div className="extension-detail-disclosures" key={item.id}>
+        {hasCapabilities && <CapabilityDisclosure expanded={expanded} summary={capabilitySummaryParts.join(' · ')}>
+          <dl className="extension-detail-facts extension-capability-list">
+            {contributedPanels.map(panel => <div key={panel.id}>
+              <dt>{panel.slot === 'tool.view' ? '工具面板视图' : panel.slot === 'status.detail' ? '状态栏详情' : '会话摘要'}</dt>
+              <CapabilityEntry title={panel.title || panel.id} description={panel.description} />
+            </div>)}
+            {contributedCommands.length > 0 && <div>
+              <dt>快捷命令</dt>
+              {contributedCommands.map(cmd => <CapabilityEntry key={cmd.id} title={cmd.title}
+                identifier={`/${cmd.id}`} description={cmd.description} />)}
+            </div>}
+            {contributedComposer.length > 0 && <div>
+              <dt>输入动作</dt>
+              {contributedComposer.map(act => <CapabilityEntry key={act.id} title={act.title || act.id}
+                description={act.description} />)}
+            </div>}
+            {contributedTools.length > 0 && <div>
+              <dt>扩展工具</dt>
+              {contributedTools.map(tool => <CapabilityEntry key={tool.name} identifier={tool.name}
+                description={tool.description} />)}
+            </div>}
+            {contributedDataSources.length > 0 && <div>
+              <dt>数据源</dt>
+              {contributedDataSources.map(src => <CapabilityEntry key={src.id} title={src.title}
+                identifier={src.id} description={src.description} />)}
+            </div>}
+          </dl>
         </CapabilityDisclosure>}
-        <Accordion className="extension-detail-source" summary="来源与权限" badge={`${trustStatus} · ${permissionSummary}`}
-          compact defaultOpen={!item.trusted}>
+        <Accordion longContent className="extension-detail-source" summary={<><Shield aria-hidden="true" />来源与权限</>}
+          badge={`${trustStatus} · ${permissionSummary}`} compact defaultOpen={!item.trusted}>
           <div className="extension-detail-disclosure-body">
-            <dl className="extension-detail-code-facts">
-              <div><dt>安装来源</dt><dd>{source ? <PathLabel path={source} /> : <span>未注明</span>}</dd></div>
-              {item.trustSource && <div><dt>信任来源</dt><dd>{item.trustSource === 'install' ? '安装时确认' : '设置页手动确认'}
-                {item.trustedAt && ` · ${dateText(item.trustedAt)}`}</dd></div>}
-              {pluginOwned && <div><dt>所属插件</dt><dd><code>{item.ownerPluginId}</code>{item.managed && !item.userOverride ? <span className="extension-detail-pill">插件托管</span> : null}</dd></div>}
+            <dl className="extension-detail-facts">
+              <div><dt>安装来源</dt><dd>{source ? <DetailValue label="安装来源" value={source} path /> : '未注明'}</dd></div>
+              {pluginOwned && <div>
+                <dt>所属插件</dt>
+                <dd>
+                  <code>{item.ownerPluginId}</code>
+                  {pluginManaged && item.removeBlockedReason
+                    ? <small>{item.removeBlockedReason}</small>
+                    : item.managed && !item.userOverride && <span className="extension-detail-owner">插件托管</span>}
+                </dd>
+              </div>}
+              {item.trustSource && <div>
+                <dt>信任来源</dt>
+                <dd>{item.trustSource === 'install' ? '安装时确认' : '设置页手动确认'}
+                  {item.trustedAt && <span className="extension-detail-trusted-at">{dateText(item.trustedAt)}</span>}
+                </dd>
+              </div>}
+              <div><dt>声明的权限</dt><dd>
+                {permissions.length > 0 ? <ul className="extension-detail-permissions">
+                  {permissions.map(permission => <li key={permission}>{PERMISSION_LABELS[permission] || permission}</li>)}
+                </ul> : '未声明扩展权限'}
+              </dd></div>
             </dl>
-            <section className="extension-detail-subsection">
-              <h4>声明的权限</h4>
-              {permissions.length > 0 ? <ul className="extension-detail-permissions">
-                {permissions.map((permission) => <li key={permission}>{PERMISSION_LABELS[permission] || permission}</li>)}
-              </ul> : <p className="extension-detail-action-note">未声明扩展权限</p>}
-            </section>
             <p className="extension-detail-callout">
               <Info aria-hidden="true" />
               <span>权限声明不代表运行隔离。扩展的 Node 代码在 Electron 主进程执行。</span>
             </p>
-            {item.scope !== 'builtin' && !item.canRemove && item.removeBlockedReason && <p className="extension-detail-action-note">{item.removeBlockedReason}</p>}
+            {!pluginManaged && item.scope !== 'builtin' && !item.canRemove && item.removeBlockedReason && <p className="extension-detail-action-note">{item.removeBlockedReason}</p>}
           </div>
         </Accordion>
-        <Accordion className="extension-detail-technical" summary="技术与运行信息" compact>
+        <Accordion longContent className="extension-detail-technical" summary={<><Cpu aria-hidden="true" />技术与运行信息</>} compact>
           <div className="extension-detail-disclosure-body">
-            <dl className="extension-detail-specs">
+            <dl className="extension-detail-facts extension-detail-specs">
               <div><dt>层级</dt><dd>{extensionTierLabel(item.tier)}</dd></div>
               <div><dt>贡献能力</dt><dd>{contributions} 项</dd></div>
-              {installation && <div><dt>来源类型</dt><dd>{installation.sourceKind}</dd></div>}
               <div><dt>安装时间</dt><dd>{dateText(item.installedAt)}</dd></div>
               <div><dt>最后更新</dt><dd>{dateText(item.updatedAt)}</dd></div>
             </dl>
-            <dl className="extension-detail-code-facts">
-              <div><dt>扩展 ID</dt><dd><code>{item.id}</code></dd></div>
-              <div><dt>运行时</dt><dd>{runtimeNames.length > 0 ? <code>{runtimeNames.join(', ')}</code> : <span>没有运行时名称</span>}</dd></div>
-              {contentHash && <div><dt>内容哈希</dt><dd><code>{contentHash}</code></dd></div>}
-              {versionHash && <div><dt>版本哈希</dt><dd><code>{versionHash}</code></dd></div>}
+            <dl className="extension-detail-facts">
+              {installation && <div><dt>来源类型</dt><dd>{extensionSourceLabel(installation.sourceKind)}</dd></div>}
+              <div><dt>扩展 ID</dt><dd><DetailValue label="扩展 ID" value={item.id} /></dd></div>
+              <div><dt>运行时</dt><dd>{runtimeNames.length > 0
+                ? <DetailValue label="运行时" value={runtimeNames.join(', ')} /> : '没有运行时名称'}</dd></div>
               {requirements.length > 0 && <div><dt>依赖</dt><dd><code>{requirements.join(', ')}</code></dd></div>}
+              {contentHash && <div><dt>内容哈希</dt><dd><DetailValue label="内容哈希" value={contentHash} /></dd></div>}
+              {versionHash && <div><dt>版本哈希</dt><dd><DetailValue label="版本哈希" value={versionHash} /></dd></div>}
             </dl>
             {installation && (installation.versions.length > 0 || installation.canRollback) && <section className="extension-detail-subsection">
               <div className="extension-detail-section-head">
@@ -295,7 +293,7 @@ export function ExtensionDetailDialog({
               <div className="extension-version-list">
                 {installation.versions.map((version) => <div key={`${version.version}:${version.activatedAt}`} className={version.active ? 'is-active' : undefined}>
                   <span><strong>v{version.version}</strong>{version.active && <em>当前</em>}</span>
-                  <small>{version.sourceKind} · {dateText(version.activatedAt)}</small>
+                  <small>{extensionSourceLabel(version.sourceKind)} · {dateText(version.activatedAt)}</small>
                 </div>)}
               </div>
             </section>}
@@ -309,7 +307,7 @@ export function ExtensionDetailDialog({
           onClick={onOpenPlugins}><Package aria-hidden="true" />前往插件页</button> : builtinSettingsTarget && onOpenSettingsPage ? (
             <button type="button" className="settings-outline extension-detail-manage" disabled={busy}
               onClick={() => onOpenSettingsPage(builtinSettingsTarget.tab)}>
-              <Settings aria-hidden="true" />{builtinSettingsTarget.label}
+              <Settings2 aria-hidden="true" />{builtinSettingsTarget.label}
             </button>
           ) : item.scope !== 'builtin' && <button type="button" className="extension-detail-remove" disabled={busy || !item.canRemove}
             aria-label={`卸载 ${item.name}`} title={item.canRemove ? '卸载扩展' : item.removeBlockedReason}

@@ -3,7 +3,45 @@ export function isComposingKey(event: { isComposing?: boolean; keyCode?: number 
   return Boolean(event.isComposing || event.keyCode === 229);
 }
 
-let focusSource: 'pointer' | 'keyboard' | 'restore' = 'keyboard';
+let focusSource: 'pointer' | 'keyboard' | 'restore' = 'pointer';
+
+function setFocusModality(mode: 'pointer' | 'keyboard') {
+  if (typeof document !== 'undefined' && document.documentElement) {
+    document.documentElement.dataset.focusModality = mode;
+  }
+}
+
+function isEditableElement(target: EventTarget | null): boolean {
+  if (!target || typeof target !== 'object') return false;
+  const el = target as { tagName?: string; isContentEditable?: boolean; matches?: (s: string) => boolean };
+  if (el.isContentEditable) return true;
+  const tag = (el.tagName || '').toUpperCase();
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+  return Boolean(el.matches?.(':read-write'));
+}
+
+const KEYBOARD_NAV_KEYS = new Set([
+  'Tab',
+  'ArrowUp',
+  'ArrowDown',
+  'ArrowLeft',
+  'ArrowRight',
+  'Home',
+  'End',
+  'PageUp',
+  'PageDown',
+]);
+
+/** Only genuine keyboard-navigation keys should reveal global focus rings. */
+export function isKeyboardFocusNavKey(
+  event: { key?: string; metaKey?: boolean; ctrlKey?: boolean; altKey?: boolean; isComposing?: boolean; keyCode?: number },
+  targetIsEditable = false,
+): boolean {
+  if (isComposingKey(event) || event.metaKey || event.ctrlKey || event.altKey) return false;
+  if (!event.key || !KEYBOARD_NAV_KEYS.has(event.key)) return false;
+  if (event.key === 'Tab') return true;
+  return !targetIsEditable;
+}
 
 function hideAssociatedHintPopover(target: HTMLElement | null) {
   const hintId = target?.getAttribute('interestfor');
@@ -29,6 +67,7 @@ function suppressHint(target: HTMLElement | null) {
 export function restoreDismissedFocus(target: HTMLElement | null) {
   if (!target || !target.isConnected) return;
   focusSource = 'restore';
+  setFocusModality('pointer');
   suppressHint(target);
   target.focus({ preventScroll: true });
   queueMicrotask(() => {
@@ -43,6 +82,7 @@ export function trackDismissFocus() {
   const pointerTargets = new WeakSet<HTMLElement>();
   let marked: HTMLElement | null = null;
   const forcedColors = window.matchMedia('(forced-colors: active)');
+  setFocusModality('pointer');
 
   function update(target: EventTarget | null) {
     marked?.removeAttribute('data-pointer-dismiss');
@@ -56,7 +96,7 @@ export function trackDismissFocus() {
       target.removeAttribute('data-suppress-hint');
     } else {
       suppressHint(target);
-      if (pointerTargets.has(target) && !target.matches(':read-write') && !forcedColors.matches) {
+      if (!target.matches(':read-write') && !forcedColors.matches) {
         marked = target;
         target.setAttribute('data-pointer-dismiss', '');
       }
@@ -91,6 +131,7 @@ export function trackDismissFocus() {
   const capture = { capture: true, signal: events.signal };
   window.addEventListener('pointerdown', event => {
     focusSource = 'pointer';
+    setFocusModality('pointer');
     // Even if a click synchronously moves focus into a menu or dialog before the
     // trigger receives focusin, remember that this trigger was activated by pointer.
     const clickedControl = event.target instanceof Element
@@ -105,13 +146,27 @@ export function trackDismissFocus() {
   }, capture);
   window.addEventListener('keydown', event => {
     if (isComposingKey(event) || ['Shift', 'Alt', 'Control', 'Meta'].includes(event.key)) return;
-    focusSource = event.key === 'Escape' ? 'restore' : 'keyboard';
-    update(document.activeElement);
+    if (event.key === 'Escape') {
+      focusSource = 'restore';
+      setFocusModality('pointer');
+      update(document.activeElement);
+      return;
+    }
+    if (isKeyboardFocusNavKey(event, isEditableElement(event.target))) {
+      focusSource = 'keyboard';
+      setFocusModality('keyboard');
+      update(document.activeElement);
+    } else if (event.metaKey || event.ctrlKey || event.altKey) {
+      focusSource = 'restore';
+      setFocusModality('pointer');
+      update(document.activeElement);
+    }
   }, capture);
   // Native dialogs and animated popovers can restore focus well after keydown.
   window.addEventListener('focusin', event => update(event.target), capture);
   // Returning from native OS dialogs (e.g. Finder) or another app window refocuses activeElement.
   window.addEventListener('focus', () => {
+    setFocusModality('pointer');
     const active = document.activeElement;
     if (active instanceof HTMLElement && !active.matches(':hover')) {
       suppressHint(active);

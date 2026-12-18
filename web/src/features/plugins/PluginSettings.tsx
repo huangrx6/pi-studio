@@ -1,3 +1,4 @@
+import { changeStudioPage } from '../../shared/lib/studio-transition';
 import { FolderOpen, Plus, RotateCw, Settings2 } from 'lucide-react';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
@@ -295,13 +296,14 @@ export function PluginSettings({
       catalogUnavailable={catalogUnavailable}
       preparingId={operation === 'prepare' ? preparingId : ''}
       showStatusFilter={showStatusFilter}
+      searchHost={showStatusFilter ? toolbar : null}
       openablePanels={openablePanels}
       onOpenApp={onOpenApp}
       onToggle={toggle}
       onInstall={prepareMarket}
-      onOpen={({ item }, section) => {
+      onOpen={({ item }, section) => void changeStudioPage('panel', () => {
         setDetail({ id: item.id, sourceId: 'sourceId' in item ? item.sourceId : undefined, section });
-      }}
+      })}
     />
     {localMenu && <ActionMenu anchor={localMenu} placement="below" align="end" onClose={() => setLocalMenu(undefined)} items={[
       { label: '选择插件目录…', run: () => prepareLocal('directory', localMenu) },
@@ -309,10 +311,9 @@ export function PluginSettings({
       ...(showStatusFilter ? [{ label: '管理插件源', icon: Settings2, dividerBefore: true, run: () => setSourcesOpen(true) }] : []),
     ]} />}
     {visible && detailItem && (
-      <SideDrawer customHeader
+      <SideDrawer title="插件详情" closeLabel="关闭插件详情" closeDisabled={locked} layout="list"
         itemKey={detailItem.id}
         label={`插件 ${detailItem.name}`}
-        size="lg"
         className="plugin-detail-drawer"
         beforeClose={() => !locked}
         onClose={() => setDetail(undefined)}
@@ -330,7 +331,6 @@ export function PluginSettings({
             catalogUnavailable={catalogUnavailable}
             openablePanelId={openablePanels?.get(detailItem.id)}
             onOpenApp={onOpenApp ? (panelId) => requestClose(() => onOpenApp(panelId)) : undefined}
-            onClose={() => requestClose()}
             onOpenResource={onOpenResource ? (nextSection) => requestClose(() => onOpenResource(nextSection)) : undefined}
             onInstall={prepareMarket}
             onCheckUpdate={handleCheckUpdate}

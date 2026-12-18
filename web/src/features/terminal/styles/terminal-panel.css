@@ -430,14 +430,13 @@
 }
 .terminal-error-actions button:hover { background: var(--surface-hover); }
 .terminal-error-actions button.is-primary {
-  border-color: var(--button-bg);
+  border-color: var(--button-border);
   background: var(--button-bg);
   color: var(--on-button);
   font-weight: var(--weight-semibold);
 }
 .terminal-error-actions button.is-primary:hover {
-  background: var(--button-bg);
-  filter: brightness(1.08);
+  background: var(--button-hover);
 }
 
 .terminal-toolbar-controls > button.terminal-ai-diagnose {

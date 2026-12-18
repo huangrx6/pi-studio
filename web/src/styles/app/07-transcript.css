@@ -363,7 +363,6 @@
   flex: none;
   width: var(--icon-md);
   height: var(--icon-md);
-  stroke-width: 1.75;
 }
 .studio-lightbox .yarl__button {
   display: inline-flex;

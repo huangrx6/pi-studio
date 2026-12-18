@@ -187,7 +187,6 @@
 .assistant-continue-button svg {
   width: var(--icon-xs);
   height: var(--icon-xs);
-  stroke-width: 1.8;
   color: var(--text-3);
   flex: none;
 }
@@ -238,7 +237,6 @@
 .assistant-superseded-icon svg {
   width: var(--icon-sm);
   height: var(--icon-sm);
-  stroke-width: 1.75;
 }
 .assistant-superseded-title {
   font-weight: var(--weight-medium);

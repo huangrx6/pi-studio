@@ -1,17 +1,3 @@
-/* Primary actions share the unified theme-accent button tokens. */
-.tm-canvas .primary-button:not(:disabled) {
-  background: var(--button-bg);
-  border-color: var(--button-bg);
-  color: var(--on-button);
-}
-
-.tm-canvas .primary-button:hover:not(:disabled) {
-  background: var(--button-bg);
-  border-color: var(--button-bg);
-  color: var(--on-button);
-  filter: brightness(1.08);
-}
-
 .team-breadcrumb,
 .team-notice {
   display: flex;

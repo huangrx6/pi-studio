@@ -237,10 +237,9 @@
   background: var(--text-2);
 }
 
-.harness-deck-copy { display: grid; gap: 2px; min-width: 0; }
-.harness-deck-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
+.harness-deck-head { display: flex; min-width: 0; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
 .harness-deck-head strong { font: var(--font-label); color: var(--text); }
-.harness-deck-copy small { color: var(--muted); font: var(--text-caption)/var(--leading-normal) var(--mono); overflow-wrap: anywhere; }
+.harness-deck-head small { color: var(--muted); font: var(--text-caption)/var(--leading-normal) var(--mono); overflow-wrap: anywhere; }
 .harness-deck-ratio {
   color: var(--muted);
   font: var(--weight-medium) var(--text-caption)/1 var(--mono);
@@ -361,7 +360,7 @@
 .harness-settings textarea {
   display: block; width: 100%; min-width: 0; resize: vertical;
   padding: 10px var(--space-3); border: var(--field-border-width) solid var(--border);
-  border-radius: var(--radius-control); background: var(--surface); color: var(--text); font: var(--font-body);
+  border-radius: var(--radius-control); color: var(--text); font: var(--font-body);
 }
 .harness-settings textarea:focus-visible { border-color: var(--focus-color); outline: none; }
 .harness-settings textarea:disabled { color: var(--disabled-text); background: var(--settings-control-bg); }

@@ -1,3 +1,4 @@
+import { LoadingState } from '../../shared/ui/LoadingState';
 import { lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react';
 import { AppWindow, Blocks, Bot, CornerUpLeft, Globe, House, Lock, Minus, PanelsTopLeft, Pencil, Plus, RotateCcw, Server, SquareArrowDownLeft, SquareArrowOutUpRight, SquareTerminal, Unlock } from 'lucide-react';
 import { ActionMenu, type MenuAction } from '../../shared/ui/ActionMenu';
@@ -172,7 +173,7 @@ function AgentBrowserStage({ state }: { state: ToolWindowState }) {
       </div>
     </header>}
     <div className="tool-content" data-stage-active={inPanel && visible || undefined}>
-      <Suspense fallback={<div className="tool-message" role="status">正在打开浏览器…</div>}>
+      <Suspense fallback={<LoadingState className="tool-message" variant="section">正在打开浏览器…</LoadingState>}>
         <BrowserPanel id={tab.id} url={tab.url || 'about:blank'} visible={visible} autoFocusAddress={false} loadRequest={tab.loadRequest}
           workspaceKey={context.cwd || context.key} onTitleChange={title} onUrlChange={url}
           onNewTab={url => command({ kind: 'open', request: { kind: 'browser', url, newTab: !url } })}
@@ -782,7 +783,7 @@ function ToolContent({ context, tab, snapshot, selected, keepRenderer, active, t
   const extensionCwd = tab.contextLocked ? (tab.originCwd || context.cwd) : (context.cwd || tab.originCwd);
   const extensionSessionId = tab.contextLocked ? (tab.originSessionId || context.sessionId) : (context.sessionId || tab.originSessionId);
   return <div className="tool-content" hidden={!selected} {...(!selected && { inert: '' })} data-browser-live={tab.kind === 'browser' || undefined}>
-    <SurfaceActiveContext.Provider value={active}><Suspense fallback={<div className="tool-message" role="status">正在打开工具…</div>}>
+    <SurfaceActiveContext.Provider value={active}><Suspense fallback={<LoadingState className="tool-message" variant="section">正在打开工具…</LoadingState>}>
       {tab.kind === 'terminal' && <TerminalPanel id={tab.id} cwd={terminalCwd} remoteHostId={tab.remoteHostId} active={active} keepRenderer={keepRenderer} focusRef={active ? focusTerminal : undefined} headerPortalTarget={terminalHeaderSlot} suppressInlineToolbar onTitle={title}
         appearance={{
           fontSize: p.terminalFontSize,
@@ -843,7 +844,8 @@ function ToolContent({ context, tab, snapshot, selected, keepRenderer, active, t
             const detail = snapshot.items.find(item => item.id === panelId && item.slot === 'status.detail');
             command(detail ? { kind: 'status-detail', panelId } : { kind: 'open', request: { kind: 'extension', panelId } });
           }}/>
-          : <div className="tool-message" role="status">{snapshot.syncedAt ? '此插件在当前会话中不可用' : '正在读取插件…'}</div>)}
+          : snapshot.syncedAt ? <div className="tool-message" role="status">此插件在当前会话中不可用</div>
+            : <LoadingState className="tool-message" variant="section">正在读取插件…</LoadingState>)}
     </Suspense></SurfaceActiveContext.Provider>
   </div>;
 }

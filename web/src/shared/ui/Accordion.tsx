@@ -7,16 +7,17 @@ type AccordionProps = Omit<DetailsHTMLAttributes<HTMLDetailsElement>, 'children'
   description?: ReactNode;
   badge?: ReactNode;
   compact?: boolean;
+  longContent?: boolean;
   defaultOpen?: boolean;
   summaryClassName?: string;
   children: ReactNode;
 };
 
 /** 共用折叠区：保留原生键盘行为，收起时不卸载表单或重置输入。 */
-export function Accordion({ summary, description, badge, compact = false, defaultOpen = false,
+export function Accordion({ summary, description, badge, compact = false, longContent = false, defaultOpen = false,
   summaryClassName = '', className = '', open, onToggle, onInvalidCapture, children, ...props }: AccordionProps) {
   const [expanded, setExpanded] = useState(defaultOpen);
-  return <details {...props} className={`pi-accordion${compact ? ' is-compact' : ''} ${className}`.trim()}
+  return <details {...props} data-long-content={longContent || undefined} className={`pi-accordion${compact ? ' is-compact' : ''} ${className}`.trim()}
     open={open ?? expanded} onInvalidCapture={event => {
       // 在浏览器聚焦无效字段前展开，保留原生校验提示。
       event.currentTarget.open = true;

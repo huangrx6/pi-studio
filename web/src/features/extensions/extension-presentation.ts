@@ -39,3 +39,17 @@ export function extensionStateTone(item: ExtensionHostItem): 'ready' | 'pending'
   if (!item.trusted || !item.enabled) return 'pending';
   return 'error';
 }
+
+const SOURCE_KIND_LABELS: Record<string, string> = {
+  'local-directory': '本地目录',
+  archive: '本地扩展包',
+  https: 'HTTPS 包',
+  'github-release': 'GitHub Release',
+  'github-commit': 'GitHub 提交',
+  registry: 'Registry',
+  official: 'Weave 官方目录',
+};
+
+export function extensionSourceLabel(kind: string) {
+  return SOURCE_KIND_LABELS[kind] || kind;
+}

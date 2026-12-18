@@ -1,6 +1,6 @@
+import { changePanelSelection } from '../../shared/lib/studio-transition';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowUpRight,
   Ellipsis,
   FileDown,
   Pencil,
@@ -50,7 +50,7 @@ import { RemoteWorkspaceEditor } from './RemoteWorkspaceEditor';
 import { RemotePlacementsView } from './RemotePlacementsView';
 import { RemotePlacementLaunchDialog } from './RemotePlacementLaunchDialog';
 import { RemoteStageFrame, RemoteWorkspaceShell } from './RemoteHostsStage';
-import { deleteHostCover, resolveHostCoverUrls, useHostCoverMap } from './host-covers';
+import { deleteHostCover, resolveHostCover, useHostCoverMap } from './host-covers';
 import type { HostsView } from '../../shell/layout/app-shell-config';
 import './styles/remote-hosts.css';
 
@@ -226,7 +226,7 @@ export function RemoteHostsCanvas({
     return map;
   }, [hosts]);
 
-  const hasFilters = Boolean(query.trim()) || statusFilter !== 'all' || riskFilter !== 'all';
+
   const isTunnelsView = view === 'tunnels';
   const isWorkspacesView = view === 'workspaces';
   const isPlacementsView = view === 'placements';
@@ -249,12 +249,12 @@ export function RemoteHostsCanvas({
             loadError ? (
               <div className="remote-load-error" role="alert">
                 <span>{loadError}</span>
-                <button type="button" className="rh-cta-glass rh-cta-sm" onClick={() => void loadHosts()}>重试</button>
+                <button type="button" className="secondary-button" onClick={() => void loadHosts()}>重试</button>
               </div>
             ) : <PageLoading onRetry={() => void loadHosts()}>正在读取远程主机…</PageLoading>
           ) : isPlacementsView ? (
             <RemotePlacementsView
-              key={placementsRefreshKey}
+              refreshKey={placementsRefreshKey}
               hosts={hosts}
               onHostUpdated={upsertHost}
               onAddHost={() => setEditorState({ open: true })}
@@ -263,7 +263,7 @@ export function RemoteHostsCanvas({
             />
           ) : isWorkspacesView ? (
             <RemoteWorkspacesView
-              key={workspacesRefreshKey}
+              refreshKey={workspacesRefreshKey}
               hosts={hosts}
               onHostUpdated={upsertHost}
               onAddHost={() => setEditorState({ open: true })}
@@ -276,7 +276,7 @@ export function RemoteHostsCanvas({
             />
           ) : isTunnelsView ? (
             <RemoteTunnelsView
-              key={tunnelsRefreshKey}
+              refreshKey={tunnelsRefreshKey}
               hosts={hosts}
               onHostUpdated={upsertHost}
               onAddHost={() => setEditorState({ open: true })}
@@ -285,7 +285,7 @@ export function RemoteHostsCanvas({
             />
           ) : hosts !== null && hosts.length === 0 && !loadError ? (
             <RemoteStageFrame
-              sectionLabel="远程主机 · SSH 集群"
+              sectionLabel="主机管理"
               footLeft={
                 <span className="rh-foot-note">
                   <ShieldCheck aria-hidden="true" />
@@ -295,19 +295,21 @@ export function RemoteHostsCanvas({
               footRight={
                 <span className="rh-foot-note">标准 SSH 协议 · 无需安装常驻程序</span>
               }
-              scene="hosts" title="把远处的机器，拉到眼前"
+              scene="hosts" title="添加第一台远程主机"
               onAddHost={() => setEditorState({ open: true })} onImportSsh={() => setImportOpen(true)}
             />
           ) : (
             <RemoteWorkspaceShell
-              title="远程主机"
+              title="主机管理"
               count={hosts?.length ?? 0}
-              subtitle="统一管理服务器 SSH 连接、环境检测、跳板机与快捷终端"
+              subtitle="管理 SSH 连接、检测环境或打开终端。"
               actions={
                 <>
                   <button
                     type="button"
-                    className="rh-cta-glass rh-cta-sm"
+                    className="secondary-button"
+                    title="导入配置"
+                    aria-label="导入配置"
                     onClick={() => setImportOpen(true)}
                   >
                     <FileDown aria-hidden="true" />
@@ -315,7 +317,7 @@ export function RemoteHostsCanvas({
                   </button>
                   <button
                     type="button"
-                    className="rh-cta-primary rh-cta-sm"
+                    className="primary-button"
                     onClick={() => setEditorState({ open: true })}
                   >
                     <Plus aria-hidden="true" />
@@ -336,7 +338,7 @@ export function RemoteHostsCanvas({
               {loadError && (
                 <div className="remote-load-error" role="alert">
                   <span>{loadError}</span>
-                  <button type="button" className="rh-cta-glass rh-cta-sm" onClick={() => { void loadHosts(); }}>
+                  <button type="button" className="secondary-button" onClick={() => { void loadHosts(); }}>
                     重试
                   </button>
                 </div>
@@ -371,6 +373,7 @@ export function RemoteHostsCanvas({
                           <button
                             key={item.id}
                             type="button"
+                            aria-pressed={statusFilter === item.id}
                             className={`rh-seg-pill${statusFilter === item.id ? ' is-active' : ''}`}
                             onClick={() => setStatusFilter(item.id)}
                           >
@@ -397,30 +400,16 @@ export function RemoteHostsCanvas({
                         scene="search"
                         title="暂无匹配主机"
                         description="可调整上方搜索词或状态筛选。"
-                        actions={hasFilters ? (
-                          <button
-                            type="button"
-                            className="rh-cta-glass rh-cta-sm"
-                            onClick={() => {
-                              setQuery('');
-                              setStatusFilter('all');
-                              setRiskFilter('all');
-                            }}
-                          >
-                            重置筛选
-                          </button>
-                        ) : undefined}
                       />
                     </div>
                   ) : (
-                    <section className="rh-notch-grid" aria-label="远程主机机架节点">
-                      {filtered.map((host, idx) => {
+                    <section className="rh-notch-grid" aria-label="远程主机">
+                      {filtered.map((host) => {
                         const probing = probingIds.has(host.id);
                         const hardware = formatHardwareSummary(host);
                         const clis = visibleCliBadges(host);
                         const reachable = host.lastStatus === 'reachable';
-                        const nodeIndex = String(idx + 1).padStart(2, '0');
-                        const cover = resolveHostCoverUrls(host.id, coverMap, idx);
+                        const cover = resolveHostCover(host.id, coverMap);
                         const jumpName = host.jumpHostId ? hostNameById.get(host.jumpHostId) : undefined;
                         const footMeta = [
                           host.groupName,
@@ -430,73 +419,25 @@ export function RemoteHostsCanvas({
                         const maxVisibleClis = 4;
                         const maxVisibleTags = 2;
                         return (
-                          <article key={host.id} className={`rh-notch-card is-${host.lastStatus}`}>
+                          <article key={host.id} className="rh-notch-card" data-selected={drawerHostId === host.id || undefined}>
                             <button
                               type="button"
                               className="rh-notch-hit"
-                              onClick={() => setDrawerHostId(host.id)}
+                              aria-current={drawerHostId === host.id || undefined}
+                              onClick={() => changePanelSelection(drawerHostId, host.id, setDrawerHostId)}
                             >
-                              {/* Top Atmospheric Light Window (Per-host preset or custom uploaded cover) */}
-                              <div className={`rh-notch-banner is-${host.lastStatus}${cover.isCustom ? ' is-custom' : ''}`}>
-                                {cover.isCustom ? (
-                                  <img
-                                    src={cover.dark}
-                                    alt=""
-                                    aria-hidden="true"
-                                    className="rh-notch-banner-art is-custom-art"
-                                  />
-                                ) : (
-                                  <>
-                                    <img
-                                      src={cover.dark}
-                                      alt=""
-                                      aria-hidden="true"
-                                      className="rh-notch-banner-art is-dark-art"
-                                    />
-                                    <img
-                                      src={cover.light}
-                                      alt=""
-                                      aria-hidden="true"
-                                      className="rh-notch-banner-art is-light-art"
-                                    />
-                                  </>
-                                )}
-                                <div className="rh-notch-banner-aura" aria-hidden="true" />
-                                <div className="rh-notch-banner-pills">
-                                  <span className={`remote-risk-badge is-${host.riskTier}`}>
-                                    {riskTierLabel(host.riskTier)}
-                                  </span>
-                                  {reachable && host.lastLatencyMs !== null ? (
-                                    <span className="rh-latency-pill" title="SSH 连接建立耗时">
-                                      {host.lastLatencyMs} ms
-                                    </span>
-                                  ) : (
-                                    <span className={`rh-status-pill is-${host.lastStatus}`}>
-                                      {hostStatusLabel(host.lastStatus)}
-                                    </span>
-                                  )}
-                                </div>
-                              </div>
-
-                              {/* Smooth S-Curve Stepped Foreground Plate */}
-                              <div className="rh-notch-shoulder" aria-hidden="true">
-                                <span className="rh-notch-tab-cap" />
-                                <svg className="rh-notch-ramp" viewBox="0 0 56 28" preserveAspectRatio="none">
-                                  <path d="M0,0 C20,0 28,28 56,28 L0,28 Z" fill="currentColor" />
-                                </svg>
-                              </div>
-
-                              <div className="rh-notch-body">
-                                <div className="rh-notch-index-row">
-                                  <div className="rh-notch-index-left">
-                                    <span className="rh-notch-num">{nodeIndex}</span>
+                              <div className="rh-host-cover">
+                                <img src={cover.src} alt="" loading="lazy" className={cover.isCustom ? 'is-custom' : undefined} />
+                                <div className="rh-host-health">
+                                  <span className={`remote-risk-badge is-${host.riskTier}`}>{riskTierLabel(host.riskTier)}</span>
+                                  <span className="rh-host-status">
                                     <span className={`rh-fleet-dot is-${host.lastStatus}`} aria-hidden="true" />
-                                  </div>
-                                  <span className="rh-notch-arrow" aria-hidden="true">
-                                    <ArrowUpRight />
+                                    {hostStatusLabel(host.lastStatus)}
+                                    {reachable && host.lastLatencyMs !== null && ` · ${host.lastLatencyMs} ms`}
                                   </span>
                                 </div>
-
+                              </div>
+                              <div className="rh-notch-body">
                                 <div className="rh-notch-identity">
                                   <strong className="rh-notch-title" title={host.name}>{host.name}</strong>
                                   <code className="rh-blade-endpoint" title={formatHostEndpoint(host)}>
@@ -567,7 +508,7 @@ export function RemoteHostsCanvas({
                                   disabled={probing}
                                   onClick={() => { void probeHost(host); }}
                                 >
-                                  <RefreshCw className={probing ? 'is-spinning' : undefined} aria-hidden="true" />
+                                  <RefreshCw className={probing ? 'spin' : undefined} aria-hidden="true" />
                                 </button>
                                 <button
                                   type="button"

@@ -11,7 +11,6 @@ export function SettingsEmptyState({
   description,
   scene,
   actions,
-  aside,
   bare = false,
   hideIcon = false,
   role,
@@ -24,10 +23,9 @@ export function SettingsEmptyState({
   description?: ReactNode;
   scene: ArtworkSubject;
   actions?: ReactNode;
-  aside?: ReactNode;
-  /** When variant="inline" or "panel", sit cleanly beneath a group divider without an inset box. */
+  /** When variant="inline", sit cleanly beneath a group divider without an inset box. */
   bare?: boolean;
-  /** Omit the inline glyph when the page header already provides the subject icon. */
+  /** Omit the illustration when the page header already provides the subject icon. */
   hideIcon?: boolean;
   role?: 'status';
   className?: string;
@@ -37,7 +35,7 @@ export function SettingsEmptyState({
     const singleLine = !description;
     return (
       <div
-        className={`empty-state empty-state-inline${bare ? ' is-bare' : ''}${singleLine ? ' is-single-line' : ''}${hideIcon ? ' is-no-icon' : ''} ${className}`.trim()}
+        className={`empty-state empty-state-inline${bare ? ' is-bare' : ''}${singleLine ? ' is-single-line' : ''} ${className}`.trim()}
         role={role}
       >
         {visual}
@@ -45,12 +43,6 @@ export function SettingsEmptyState({
           <strong id={titleId}>{title}</strong>
           {description && <p>{description}</p>}
         </div>
-        {(aside || actions) && (
-          <div className="empty-state-inline-aside">
-            {aside}
-            {actions}
-          </div>
-        )}
       </div>
     );
   }
@@ -59,7 +51,7 @@ export function SettingsEmptyState({
   if (variant === 'panel') {
     return (
       <div
-        className={`empty-state empty-state-panel${bare ? ' is-bare' : ''} ${className}`.trim()}
+        className={`empty-state empty-state-panel ${className}`.trim()}
         aria-labelledby={titleId}
         role={role}
       >

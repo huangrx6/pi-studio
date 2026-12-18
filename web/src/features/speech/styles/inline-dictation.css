@@ -216,7 +216,7 @@
   padding: 0 14px;
   border: 0;
   border-radius: var(--radius-round);
-  background: var(--accent);
+  background: var(--button-bg);
   color: var(--on-button);
   font-size: var(--text-label);
   font-weight: var(--weight-semibold);

@@ -44,7 +44,6 @@ const locationNames: Record<StorageLocation['kind'], string> = {
   studio: '应用数据', client: '客户端数据', session: '浏览器会话数据', database: '独立数据库',
   worktrees: '外置隔离工作树', project: '项目配置', updates: '更新缓存',
 };
-const timeFormat = new Intl.DateTimeFormat('zh-CN', { hour: '2-digit', minute: '2-digit' });
 
 function UsageBreakdown({ snapshot }: { snapshot: DeviceStorageSnapshot }) {
   const partial = snapshot.locations.some(row => row.status !== 'ready');
@@ -52,7 +51,7 @@ function UsageBreakdown({ snapshot }: { snapshot: DeviceStorageSnapshot }) {
   return <div className="storage-breakdown">
     <div className="storage-reading">
       <strong aria-live="polite">{available ? formatFileSize(snapshot.totalBytes) : '暂不可用'}</strong>
-      <span>{(partial || snapshot.locationsIncomplete) && available ? '已统计部分位置 · ' : ''}更新于 <time dateTime={new Date(snapshot.measuredAt).toISOString()}>{timeFormat.format(snapshot.measuredAt)}</time></span>
+      {(partial || snapshot.locationsIncomplete) && available && <span>仅统计了部分位置</span>}
     </div>
     {available && <>
       <div className="storage-meter" aria-hidden="true">
@@ -282,10 +281,11 @@ export function DeviceStorageSettings({
   ].filter(Boolean).join(' · ');
 
   return <div className="settings-preference-page device-storage-settings">
-    <SettingsPageHeader title="存储与日志" iconName="storage" iconPosition="end" meta="查看 Weave 在这台设备上的数据占用、应用日志策略与诊断导出。" />
+    <SettingsPageHeader title="存储与日志"
+      actions={<button type="button" className="settings-outline" disabled={busy || cleaning}
+        onClick={() => setRevision(value => value + 1)}><RotateCw className={busy ? 'spin' : ''} aria-hidden="true" />{busy ? '统计中' : '刷新'}</button>} />
     <div className="settings-preference-groups">
-      <PreferenceGroup title="已用空间" actions={<button type="button" className="settings-outline" disabled={busy || cleaning}
-        onClick={() => setRevision(value => value + 1)}><RotateCw className={busy ? 'spin' : ''} aria-hidden="true" />{busy ? '统计中' : '刷新'}</button>}>
+      <PreferenceGroup title="已用空间">
         {!snapshot && busy && <LoadingState variant="section">正在统计文件大小…</LoadingState>}
         {error && <p className="storage-error" role="alert">{error}{snapshot ? ' 当前显示上次统计结果。' : ''}</p>}
         {snapshot && <div className={revealData ? 'settings-async-ready' : undefined}><UsageBreakdown snapshot={snapshot} /></div>}
@@ -305,7 +305,7 @@ export function DeviceStorageSettings({
               <FolderOpen aria-hidden="true" />打开目录
             </button>
           </div>} />
-        <PreferenceRow title="保留天数" description="超过保留期的历史日志会自动清理"
+        <PreferenceRow title="保留天数" description="过期后自动清理。"
           control={<Select
             label="日志保留天数"
             value={String(logStatus?.retentionDays ?? 14)}
@@ -313,7 +313,7 @@ export function DeviceStorageSettings({
             disabled={logBusy}
             onChange={(value) => void updateLogSettings({ retentionDays: Number(value) })}
           />} />
-        <PreferenceRow title="目录总容量上限" description="超过上限时优先淘汰最旧的非活跃日志文件"
+        <PreferenceRow title="目录总容量上限" description="超限时优先清理最旧的非活跃日志。"
           control={<Select
             label="日志目录容量上限"
             value={String(logStatus?.maxTotalMb ?? 100)}
@@ -348,9 +348,9 @@ export function DeviceStorageSettings({
         <div className={`storage-locations${revealData ? ' settings-async-ready' : ''}`}>{snapshot.locations.map(location => <LocationRow key={location.id} location={location} />)}</div>
       </PreferenceGroup>}
       <PreferenceGroup title="数据管理">
-        <PreferenceRow title="归档会话" description="查看或恢复已归档对话"
+        <PreferenceRow title="归档会话"
           control={<button type="button" className="settings-outline storage-management-action" onClick={onOpenArchives}>查看归档会话</button>} />
-        <PreferenceRow title="临时代码副本" description="管理多任务运行时创建的临时代码副本"
+        <PreferenceRow title="临时代码副本"
           control={<button type="button" className="settings-outline storage-management-action" onClick={onOpenWorktrees}>管理代码副本</button>} />
         <PreferenceRow title="空间整理" description={cleanupDescription}
           control={<button type="button" className="settings-outline storage-management-action" disabled={busy || cleaning}

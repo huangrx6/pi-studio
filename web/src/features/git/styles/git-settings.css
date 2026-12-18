@@ -78,12 +78,6 @@
   }
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  :root:not([data-reduced-motion="true"]) .git-diff-preview :is(.diff-columns, .diff-paired, .diff-unified) {
-    animation: git-preview-in var(--transition-fast);
-  }
-}
-@keyframes git-preview-in { from { opacity: .65; } }
 
 .git-diff-preview + .preference-row { border-top: none; }
 
@@ -102,28 +96,27 @@
   padding: var(--space-4) var(--settings-group-inset);
 }
 
-.git-workspace-info {
-  display: flex;
-  align-items: center;
-  flex: 1 1 14rem;
-  min-width: 0;
-  gap: var(--space-3);
-}
-
-.git-workspace-info > svg {
-  width: var(--icon-lg);
-  height: var(--icon-lg);
+.git-workspace-pickers { flex: 1 1 12rem; }
+.git-workspace-pickers > svg,
+.git-workspace-status > svg {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
   flex: none;
   color: var(--muted);
 }
 
-.git-workspace-summary { min-width: 0; }
-.git-workspace-summary p {
-  margin: var(--space-1) 0 0;
+.git-workspace-status, .git-workspace-card > .git-repo-path-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--settings-group-inset);
+  border-top: 1px solid var(--divider);
+  margin: 0;
   overflow-wrap: anywhere;
-  font: var(--font-description);
+  font: var(--font-label);
 }
-.git-workspace-summary p[role="status"] { color: var(--muted); }
+.git-workspace-status[role="status"] { color: var(--muted); }
+
 .git-workspace-pickers h2 {
   margin: 0;
   white-space: nowrap;
@@ -151,6 +144,14 @@
 }
 
 .git-workspace-actions { margin-inline-start: auto; }
+.git-workspace-actions .settings-outline, .git-workspace-pickers .pi-select-trigger {
+  min-height: var(--settings-control-height);
+}
+@container settings-preferences (max-width: 440px) {
+  .git-workspace-pickers { flex-basis: 100%; }
+  .git-workspace-pickers .pi-select { flex: 1 1 auto; max-width: 100%; }
+  .git-workspace-actions { width: 100%; justify-content: space-between; }
+}
 
 .git-open-panel-btn,
 .git-create-tree-btn {
@@ -746,7 +747,6 @@
   }
 }
 
-.pi-side-drawer[data-page] .git-worktrees-dialog { --page-inset: var(--page-list); }
 .pi-side-drawer[data-page] .git-worktrees-body .git-settings-list {
   display: grid;
   gap: var(--space-2);

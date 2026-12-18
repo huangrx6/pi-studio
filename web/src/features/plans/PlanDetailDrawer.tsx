@@ -1,3 +1,6 @@
+import { TabIndicator } from '../../shared/ui/TabIndicator';
+import { changePanelSelection } from '../../shared/lib/studio-transition';
+import { DurationChart } from '../../shared/ui/DurationChart';
 import { PathLabel } from '../../shared/files/PathLabel';
 import {
   AlertCircle,
@@ -16,10 +19,9 @@ import {
   Square,
   Terminal,
   Trash2,
-  X,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
-import { DrawerTools, SideDrawer } from '../../shared/ui/SideDrawer';
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { SideDrawer } from '../../shared/ui/SideDrawer';
 import { LoadingState } from '../../shared/ui/LoadingState';
 import { IconBadge, type IconBadgeValue } from '../../shared/ui/IconBadge';
 import type { PlanAction, PlanRun, StudioPlan } from '../../types/plans';
@@ -29,7 +31,6 @@ import {
   formatRelativeCountdown,
   localZone,
   runStatus,
-  scheduleCompactExpr,
   scheduleLabel,
   scheduleMatrix,
   stamp,
@@ -74,11 +75,12 @@ export function PlanDetailDrawer({
   const [copiedId, setCopiedId] = useState(false);
   const [runs, setRuns] = useState<PlanRun[] | null>(null);
   const [runsLoading, setRunsLoading] = useState(false);
-  const [scheduleOpen, setScheduleOpen] = useState(true);
+  const [scheduleOpen, setScheduleOpen] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(true);
   const [nextRunsOpen, setNextRunsOpen] = useState(true);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    setRuns(null);
     setTab('overview');
     setCopiedId(false);
   }, [plan.id]);
@@ -104,7 +106,6 @@ export function PlanDetailDrawer({
   }, [plan.id, revision]);
 
   const matrix = useMemo(() => scheduleMatrix(plan.schedule), [plan.schedule]);
-  const compactExpr = useMemo(() => scheduleCompactExpr(plan.schedule), [plan.schedule]);
   const upcomingRuns = useMemo(
     () => (plan.status === 'active' || plan.runStatus ? computeUpcomingRuns(plan.schedule, plan.nextAt, 5) : []),
     [plan.schedule, plan.nextAt, plan.status, plan.runStatus],
@@ -143,69 +144,34 @@ export function PlanDetailDrawer({
   }
 
   return (
-    <SideDrawer customHeader
+    <SideDrawer closeLabel="关闭计划详情" layout="list" itemKey={plan.id}
+      heading={<>
+        <IconBadge value={iconValue} presets={PLAN_ICON_PRESETS} size="sm"
+          fallbackIcon={defaultPlanBadgeFallback(plan).icon}
+          fallbackColor={defaultPlanBadgeFallback(plan).color} />
+        <strong title={plan.name}>{plan.name}</strong>
+      </>}
       label={`${plan.name} 计划详情`}
-      size="md"
-      expandWidth="wide"
       className="plan-detail-drawer"
       onClose={onClose}
     >
       {({ requestClose }) => (
         <>
           <header className="pdd-header">
-            <div className="pdd-topbar" data-panel-bar>
-              <button
-                type="button"
-                className="pdd-code-btn"
-                title={`复制计划 ID：${plan.id}`}
-                onClick={() => void copyCode()}
-              >
-                <span>{code}</span>
-                {copiedId ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}
-              </button>
-
-              <div className="pdd-top-controls">
-                <DrawerTools />
-                <button
-                  type="button"
-                  className="icon-button"
-                  aria-label="关闭计划详情"
-                  title="关闭（Esc）"
-                  onClick={() => requestClose()}
-                >
-                  <X />
-                </button>
-              </div>
-            </div>
-
-            <div className="pdd-title-block">
-              <div className="pdd-title-row">
-                <IconBadge
-                  value={iconValue}
-                  presets={PLAN_ICON_PRESETS}
-                  size="sm"
-                  fallbackIcon={defaultPlanBadgeFallback(plan).icon}
-                  fallbackColor={defaultPlanBadgeFallback(plan).color}
-                />
-                <h2>{plan.name}</h2>
-                <span className={`pdd-status-pill is-${badgeTone}`}>{badgeText}</span>
-              </div>
-              <div className="pdd-subtitle">
-                <code className="pdd-cron-inline">{compactExpr}</code>
-                <span className="pdd-dot" aria-hidden="true">·</span>
-                <span>{scheduleLabel(plan.schedule)}</span>
-                <span className="pdd-dot" aria-hidden="true">·</span>
-                <span className="pdd-scope-inline">
-                  <FolderOpen size={12} aria-hidden="true" />
-                  {scopeText}
-                </span>
-              </div>
+            <div className="pdd-subtitle">
+              <span className={`pdd-status-pill is-${badgeTone}`}>{badgeText}</span>
+              <strong>{scheduleLabel(plan.schedule)}</strong>
+              {plan.schedule.zone && plan.schedule.zone !== localZone() && <span>{plan.schedule.zone}</span>}
+              <span className="pdd-scope-inline" title={scopeText}>
+                <FolderOpen size={12} aria-hidden="true" />
+                <span>{scopeText}</span>
+              </span>
             </div>
 
             <div className="pdd-actions">
               <button
                 type="button"
-                className={`pdd-btn-primary${isRunning ? ' danger-button' : ''}`}
+                className={`primary-button${isRunning ? ' danger-button' : ''}`}
                 disabled={pending}
                 onClick={() => void onAction(isRunning ? 'stop' : 'run', plan.activeRunId || plan.id)}
               >
@@ -216,7 +182,7 @@ export function PlanDetailDrawer({
               {needsRisk ? (
                 <button
                   type="button"
-                  className="pdd-btn-secondary is-warning"
+                  className="secondary-button is-warning"
                   disabled={pending}
                   onClick={() => void onConfirmRisk(plan)}
                 >
@@ -226,7 +192,7 @@ export function PlanDetailDrawer({
               ) : plan.status !== 'completed' ? (
                 <button
                   type="button"
-                  className="pdd-btn-secondary"
+                  className="secondary-button"
                   disabled={pending}
                   onClick={() => void onAction(plan.status === 'paused' ? 'resume' : 'pause', plan.id)}
                 >
@@ -237,7 +203,7 @@ export function PlanDetailDrawer({
 
               <button
                 type="button"
-                className="pdd-btn-secondary"
+                className="secondary-button"
                 onClick={() => onEdit(plan, true)}
               >
                 <Pencil size={13} />
@@ -256,12 +222,12 @@ export function PlanDetailDrawer({
               </button>
             </div>
 
-            <div className="pdd-tabs" role="tablist" aria-label="计划详情标签页">
+            <div className="pdd-tabs panel-tabs" role="tablist" aria-label="计划详情标签页">
               <button
                 type="button"
                 role="tab"
                 aria-selected={tab === 'overview'}
-                onClick={() => setTab('overview')}
+                onClick={() => changePanelSelection(tab, 'overview', setTab)}
               >
                 概览
               </button>
@@ -269,7 +235,7 @@ export function PlanDetailDrawer({
                 type="button"
                 role="tab"
                 aria-selected={tab === 'runs'}
-                onClick={() => setTab('runs')}
+                onClick={() => changePanelSelection(tab, 'runs', setTab)}
               >
                 <span>运行记录</span>
                 {runs !== null && <span className="pdd-tab-badge">{runs.length}</span>}
@@ -278,14 +244,15 @@ export function PlanDetailDrawer({
                 type="button"
                 role="tab"
                 aria-selected={tab === 'config'}
-                onClick={() => setTab('config')}
+                onClick={() => changePanelSelection(tab, 'config', setTab)}
               >
                 指令与目录
               </button>
+              <TabIndicator />
             </div>
           </header>
 
-          <div className="pdd-body">
+          <div key={plan.id} className="pdd-body">
             {tab === 'overview' && (
               <div className="pdd-panel" data-tab={tab} role="tabpanel">
                 {(needsRisk || hasFailures || plan.pauseReason) && (
@@ -307,16 +274,7 @@ export function PlanDetailDrawer({
                           || '建议打开最近一次运行记录检查具体报错或输出审计。'}
                       </p>
                     </div>
-                    {needsRisk ? (
-                      <button
-                        type="button"
-                        className="pdd-alert-btn"
-                        disabled={pending}
-                        onClick={() => void onConfirmRisk(plan)}
-                      >
-                        去确认
-                      </button>
-                    ) : (
+                    {!needsRisk && (
                       <button
                         type="button"
                         className="pdd-alert-btn"
@@ -328,77 +286,68 @@ export function PlanDetailDrawer({
                   </div>
                 )}
 
-                <section className="pdd-section pdd-schedule">
+                <section className="panel-block pdd-section">
                   <button
                     type="button"
                     className="pdd-section-toggle"
-                    aria-expanded={scheduleOpen}
-                    onClick={() => setScheduleOpen((v) => !v)}
+                    aria-expanded={nextRunsOpen}
+                    onClick={() => setNextRunsOpen((v) => !v)}
                   >
-                    <span>定时拆解</span>
-                    {scheduleOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                    <span>后续排期</span>
+                    {nextRunsOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
                   </button>
-                  {scheduleOpen && (
-                    <div className="pdd-cron-matrix" aria-label="定时字段拆解">
-                      {matrix.map((cell) => (
-                        <div key={cell.label} className="pdd-cron-cell">
-                          <span className="pdd-cron-label">{cell.label}</span>
-                          <strong className="pdd-cron-val">{cell.value}</strong>
-                        </div>
-                      ))}
-                    </div>
+                  {nextRunsOpen && (
+                    upcomingRuns.length > 0 ? (
+                      <ol className="pdd-next-runs">
+                        {upcomingRuns.map((at, idx) => (
+                          <li key={at} className={idx === 0 ? 'is-first' : undefined}>
+                            <time dateTime={new Date(at).toISOString()}>{formatFullRunDate(at)}</time>
+                            <span>{formatRelativeCountdown(at)}</span>
+                          </li>
+                        ))}
+                      </ol>
+                    ) : (
+                      <p className="pdd-muted-note">
+                        <CalendarClock size={14} aria-hidden="true" />
+                        <span>暂无后续排期</span>
+                      </p>
+                    )
                   )}
                 </section>
 
-                <section className="pdd-section">
+                <section className="panel-block pdd-section">
                   <button
                     type="button"
                     className="pdd-section-toggle"
                     aria-expanded={detailsOpen}
                     onClick={() => setDetailsOpen((v) => !v)}
                   >
-                    <span>详细配置</span>
+                    <span>运行配置</span>
                     {detailsOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
                   </button>
                   {detailsOpen && (
                     <dl className="pdd-kv-list">
                       <div className="pdd-kv-row">
-                        <dt>调度频率</dt>
+                        <dt>计划 ID</dt>
                         <dd>
-                          <strong>{scheduleLabel(plan.schedule)}</strong>
-                          {plan.schedule.zone && plan.schedule.zone !== localZone() && (
-                            <span className="pdd-kv-muted">{plan.schedule.zone}</span>
-                          )}
-                        </dd>
-                      </div>
-                      <div className="pdd-kv-row">
-                        <dt>下次执行</dt>
-                        <dd>
-                          {plan.nextAt !== null ? (
-                            <>
-                              <strong>{formatFullRunDate(plan.nextAt)}</strong>
-                              <span className="pdd-kv-muted">{formatRelativeCountdown(plan.nextAt)}</span>
-                            </>
-                          ) : (
-                            <span className="pdd-kv-muted">
-                              {plan.status === 'paused' ? '已暂停' : plan.status === 'completed' ? '已结束' : '待启用'}
-                            </span>
-                          )}
+                          <button
+                            type="button"
+                            className="pdd-code-btn"
+                            title={`复制计划 ID：${plan.id}`}
+                            onClick={() => void copyCode()}
+                          >
+                            <span>{code}</span>
+                            {copiedId ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}
+                          </button>
                         </dd>
                       </div>
                       <div className="pdd-kv-row">
                         <dt>错过策略</dt>
                         <dd>
-                          <strong>{plan.misfirePolicy === 'skip' ? '跳过错过' : '合并补跑'}</strong>
+                          <strong>{plan.misfirePolicy === 'skip' ? '跳过' : '合并补跑'}</strong>
                           <span className="pdd-kv-muted">
                             {plan.misfirePolicy === 'skip' ? '设备休眠错过后直接等下次' : '唤醒后最多补跑一次'}
                           </span>
-                        </dd>
-                      </div>
-                      <div className="pdd-kv-row">
-                        <dt>归属范围</dt>
-                        <dd>
-                          <span className="pdd-inline-tag">{scopeText}</span>
                         </dd>
                       </div>
                       <div className="pdd-kv-row">
@@ -437,32 +386,25 @@ export function PlanDetailDrawer({
                   )}
                 </section>
 
-                <section className="pdd-section">
+                <section className="panel-block pdd-section pdd-schedule">
                   <button
                     type="button"
                     className="pdd-section-toggle"
-                    aria-expanded={nextRunsOpen}
-                    onClick={() => setNextRunsOpen((v) => !v)}
+                    aria-expanded={scheduleOpen}
+                    onClick={() => setScheduleOpen((v) => !v)}
                   >
-                    <span>接下来 {Math.max(1, upcomingRuns.length)} 次执行</span>
-                    {nextRunsOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                    <span>定时字段</span>
+                    {scheduleOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
                   </button>
-                  {nextRunsOpen && (
-                    upcomingRuns.length > 0 ? (
-                      <ol className="pdd-next-runs">
-                        {upcomingRuns.map((at, idx) => (
-                          <li key={at} className={idx === 0 ? 'is-first' : undefined}>
-                            <time dateTime={new Date(at).toISOString()}>{formatFullRunDate(at)}</time>
-                            <span>{formatRelativeCountdown(at)}</span>
-                          </li>
-                        ))}
-                      </ol>
-                    ) : (
-                      <p className="pdd-muted-note">
-                        <CalendarClock size={14} aria-hidden="true" />
-                        <span>当前无后续排期（计划已暂停、待确认或已结束）。</span>
-                      </p>
-                    )
+                  {scheduleOpen && (
+                    <div className="pdd-cron-matrix" aria-label="定时字段拆解">
+                      {matrix.map((cell) => (
+                        <div key={cell.label} className="pdd-cron-cell">
+                          <span className="pdd-cron-label">{cell.label}</span>
+                          <strong className="pdd-cron-val" title={cell.value}>{cell.value}</strong>
+                        </div>
+                      ))}
+                    </div>
                   )}
                 </section>
               </div>
@@ -480,7 +422,12 @@ export function PlanDetailDrawer({
                   </div>
                 ) : (
                   <>
-                    <ul className="pdd-runs-list">
+                    <DurationChart title="近期执行耗时" format={ms => formatRunDuration(0, ms) || `${ms}ms`}
+                      points={runs.slice(0, 12).flatMap(run => run.startedAt !== null && run.finishedAt !== null ? [{
+                        id: run.id, time: run.startedAt, duration: run.finishedAt - run.startedAt,
+                        label: `${stamp(run.startedAt)} · ${runStatus[run.status]}`, failed: run.status === 'failed',
+                      }] : [])} />
+                    <ul className="panel-block is-flush pdd-runs-list">
                       {runs.slice(0, 12).map((run) => {
                         const preview = stripMarkdownPreview(run.reportSummary || run.detail);
                         const duration = formatRunDuration(run.startedAt, run.finishedAt);
@@ -519,7 +466,7 @@ export function PlanDetailDrawer({
 
             {tab === 'config' && (
               <div className="pdd-panel" data-tab={tab} role="tabpanel">
-                <section className="pdd-section">
+                <section className="panel-block pdd-section">
                   <div className="pdd-section-label">
                     <Terminal size={13} aria-hidden="true" />
                     <span>执行指令（Prompt）</span>
@@ -527,7 +474,7 @@ export function PlanDetailDrawer({
                   <pre className="pdd-prompt-box">{plan.prompt || '（未填写指令内容）'}</pre>
                 </section>
 
-                <section className="pdd-section">
+                <section className="panel-block pdd-section">
                   <div className="pdd-section-label">
                     <FolderOpen size={13} aria-hidden="true" />
                     <span>路径与沙箱目录</span>

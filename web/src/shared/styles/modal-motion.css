@@ -28,13 +28,13 @@ dialog:modal::backdrop {
 .native-dialog-motion[data-modal-closing] :is(button, input, select, textarea, a, summary) { pointer-events: none; }
 
 @keyframes modal-enter {
-  from { opacity: 0; transform: translateY(10px) scale(.965); }
+  from { opacity: 0; transform: translateY(5px) scale(.985); }
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
 @keyframes modal-exit {
   from { opacity: 1; transform: translateY(0) scale(1); }
-  to { opacity: 0; transform: translateY(6px) scale(.975); }
+  to { opacity: 0; transform: translateY(4px) scale(.985); }
 }
 
 @keyframes modal-enter-backdrop {
@@ -47,15 +47,19 @@ dialog:modal::backdrop {
   to { opacity: 0; backdrop-filter: blur(0px); }
 }
 
-.settings-overlay .pi-select-menu,
-.native-dialog-motion .pi-select-menu,
+.pi-select-menu,
 .action-menu {
-  animation: settings-popover-enter var(--transition-fast) both;
+  animation: settings-popover-enter var(--motion-popover) both;
   transform-origin: center top;
 }
 
+.pi-select-menu[data-above=true], .action-menu[data-above=true] {
+  --popover-offset: 4px;
+  transform-origin: center bottom;
+}
+
 @keyframes settings-popover-enter {
-  from { opacity: 0; translate: 0 -3px; }
+  from { opacity: 0; translate: 0 var(--popover-offset, -4px); }
   to { opacity: 1; translate: none; }
 }
 

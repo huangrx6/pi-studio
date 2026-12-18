@@ -1,6 +1,25 @@
 import { useEffect, useState } from 'react';
 import { PackageIcon } from '../../shared/ui/PackageIcon';
+import board from './assets/board.webp';
+import awake from './assets/awake.webp';
+import reading from './assets/reading.webp';
+import drawing from './assets/plugins.webp';
+import slides from './assets/slides.webp';
 import type { PluginCatalogEntry } from './plugin-catalog';
+
+// Local editorial artwork is only used in the catalog. Details retain the publisher's preview.
+export const libraryArt: ReadonlyMap<string, string> = new Map([
+  ['studio.excalidraw', drawing],
+  ['studio.keep-awake', awake],
+  ['studio.task-board', board],
+  ['studio.notes-library', reading],
+  ['studio.ppt-studio', slides],
+]);
+
+export function CatalogArt({ item }: { item: PluginCatalogEntry['item'] }) {
+  const art = libraryArt.get(item.id);
+  return art ? <img className="catalog-print" src={art} alt="" decoding="async" /> : <PluginPreview item={item} />;
+}
 
 interface ThemedMedia {
   dark: string;
@@ -89,7 +108,7 @@ export function PluginPreview({ item, screenshot = false }: { screenshot?: boole
         <img
           src={src}
           alt={alt}
-          loading="lazy"
+          loading={screenshot ? 'eager' : 'lazy'}
           decoding="async"
           onError={() => setFailedSrc(src)}
         />

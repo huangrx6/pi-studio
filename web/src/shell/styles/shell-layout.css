@@ -35,7 +35,6 @@
   opacity: 1;
   visibility: visible;
   transition:
-    width var(--shell-transition),
     opacity 120ms ease,
     visibility 0s linear 0s;
 }
@@ -52,9 +51,8 @@
   visibility: hidden;
   pointer-events: none;
   transition:
-    width var(--shell-transition),
     opacity 140ms ease,
-    visibility 0s linear 300ms;
+    visibility 0s linear 140ms;
 }
 
 /* An exposed canvas edge gets the same gutter as the opposite edge. The wallpaper
@@ -66,7 +64,6 @@
   grid-area: 1 / 2;
   margin-block: var(--header-height) var(--content-gutter);
   margin-inline: var(--canvas-start-gutter, 0px) var(--content-gutter);
-  transition: margin-inline-start var(--shell-transition);
 }
 
 .content-region {
@@ -195,7 +192,6 @@
   padding-left: var(--shell-header-leading, var(--space-6));
   background: var(--transparent);
   -webkit-app-region: drag;
-  transition: padding-left var(--shell-transition);
 }
 
 .app.is-sidebar-collapsed { --shell-header-leading: var(--window-controls-leading, var(--space-6)); }
@@ -235,13 +231,13 @@ html[data-window-fullscreen='true'] .app.is-sidebar-collapsed { --shell-header-l
   transform: translateX(-50%);
   z-index: 30;
   opacity: 1;
-  transition: left var(--shell-transition), opacity 160ms ease;
+  transition: opacity 160ms ease;
 }
 .is-sidebar-collapsed .sidebar-resize-handle {
   left: var(--content-gutter);
   opacity: 0;
   pointer-events: none;
-  transition: left var(--shell-transition), opacity 120ms ease;
+  transition: opacity 120ms ease;
 }
 .panel-resize-handle {
   position: absolute;

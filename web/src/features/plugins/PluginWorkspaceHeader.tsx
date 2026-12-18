@@ -1,44 +1,55 @@
 import type { ButtonHTMLAttributes, ReactNode, Ref } from 'react';
 import { InfoHint } from '../../shared/ui/InfoHint';
-import { SettingsPageHeader } from '../../shared/settings/SettingsPageHeader';
+import { CapabilityHeader } from '../../shared/ui/CapabilityHeader';
 import type { PluginWorkspaceSection } from '../../shell/layout/app-shell-config';
 import './styles/plugin-workspace.css';
 
-const SECTIONS: ReadonlyArray<{
-  value: PluginWorkspaceSection;
-  title: string;
-  description: string;
-  hint?: string;
-}> = [
-  { value: 'plugins', title: '插件', description: '安装与管理插件包。' },
-  { value: 'mcp', title: 'MCP 服务器', description: '连接外部工具服务。',
-    hint: '打开服务器详情可启停单个方法，默认按需发现。' },
-  { value: 'skills', title: '技能', description: '管理已安装技能与技能源。',
-    hint: '项目技能需信任后生效，目录变化后需重新信任。' },
-  { value: 'extensions', title: '扩展', description: '管理已安装与内置能力扩展。',
-    hint: '全局扩展默认信任，项目扩展需手动信任后加载。' },
-];
+const PLUGIN_SECTION_META: Record<
+  PluginWorkspaceSection,
+  { title: string; description: string; splitLabel?: string; hint?: string }
+> = {
+  plugins: {
+    title: '插件目录',
+    description: '查找、安装和更新插件。',
+  },
+  mcp: {
+    title: 'MCP 工具',
+    splitLabel: '服务器',
+    description: '连接本地或远程服务，选择 AI 可以使用的工具。',
+  },
+  skills: {
+    title: '技能管理',
+    splitLabel: '已安装技能',
+    description: '让 AI 按预设步骤处理常见任务。',
+    hint: '项目里的技能需要你确认信任。内容改动后需要再确认一次。',
+  },
+  extensions: {
+    title: '扩展管理',
+    splitLabel: '扩展列表',
+    description: '',
+  },
+};
 
-export function PluginWorkspaceHeader({
-  section,
-  actions,
-  actionsRef,
-}: {
+export type PluginWorkspaceHeaderProps = {
   section: PluginWorkspaceSection;
+  statusPill?: ReactNode;
   actions?: ReactNode;
   actionsRef?: Ref<HTMLDivElement>;
-}) {
-  const { title, description, hint } = SECTIONS.find(item => item.value === section) ?? SECTIONS[0];
+};
+
+export function PluginWorkspaceHeader({ section, statusPill, actions, actionsRef }: PluginWorkspaceHeaderProps) {
+  const meta = PLUGIN_SECTION_META[section];
   return (
-    <SettingsPageHeader
-      className="hub-page-header"
-      title={title}
-      meta={<><span>{description}</span>{hint && <InfoHint label={hint} />}</>}
-      actions={(actions || actionsRef) ? (
-        <div ref={actionsRef} className="plugin-workspace-actions" role="group" aria-label={`${title}操作`}>
-          {actions}
-        </div>
-      ) : undefined}
+    <CapabilityHeader
+      title={meta.title}
+      splitLabel={statusPill ? undefined : meta.splitLabel}
+      status={statusPill}
+      description={section !== 'plugins' && !!meta.description && <>
+        <span>{meta.description}</span>
+        {meta.hint && <InfoHint label={meta.hint} />}
+      </>}
+      actions={actions}
+      actionsRef={actionsRef}
     />
   );
 }

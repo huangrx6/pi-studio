@@ -15,7 +15,7 @@
 .agent-profiles-settings .agents-subtabs > .settings-tabs { min-width: 336px; }
 .agents-profiles-stack {
   display: grid;
-  gap: var(--space-5);
+  gap: var(--settings-group-gap);
 }
 .profiles-binding-bar {
   display: grid;
@@ -93,14 +93,9 @@
   gap: var(--space-4);
   min-width: 0;
 }
-.agents-roles-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: var(--space-3);
-}
-.agents-roles-toolbar-left {
+.agents-roles-toolbar,
+.agents-roles-toolbar-left,
+.agents-roles-toolbar-actions {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -112,10 +107,8 @@
   min-width: 212px;
 }
 .agents-roles-toolbar-actions {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-2);
+  margin-inline-start: auto;
+  justify-content: flex-end;
 }
 .agent-roles-settings .agents-roles-toolbar-actions > :is(.primary-button, .secondary-button) {
   height: var(--control);
@@ -229,7 +222,7 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: var(--space-3) var(--space-4);
-  padding: var(--space-3) var(--space-5);
+  padding: var(--space-3) var(--settings-group-inset);
   border-color: var(--border);
 }
 .agents-rig-context {
@@ -239,10 +232,6 @@
   gap: var(--space-2) var(--space-3);
   flex: 1 1 220px;
   min-width: 0;
-}
-.agents-rig-note {
-  color: var(--muted);
-  font-size: var(--text-description);
 }
 .agents-rig-kicker,
 .agents-sandbox-kicker {
@@ -307,7 +296,7 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: var(--space-3) var(--space-4);
-  padding: var(--space-3) var(--space-5);
+  padding: var(--space-3) var(--settings-group-inset);
   border: 1px dashed var(--border-strong);
   border-radius: var(--radius-card);
   background: var(--settings-page-bg);
@@ -340,10 +329,10 @@
   position: relative;
   isolation: isolate;
   display: grid;
-  grid-template-columns: 40px minmax(0, 1fr) auto;
+  grid-template-columns: var(--space-7) minmax(0, 1fr) auto;
   align-items: center;
-  gap: var(--space-4);
-  padding: var(--space-4) var(--space-5);
+  gap: var(--space-3);
+  padding: var(--space-3) var(--settings-group-inset);
   transition: background-color var(--transition-fast);
 }
 .agents-deck-row:has(.agents-row-open:hover) {
@@ -368,16 +357,15 @@
 }
 .agents-row-icon {
   display: block;
-  width: var(--icon-lg);
-  height: var(--icon-lg);
+  width: var(--icon-md);
+  height: var(--icon-md);
   color: var(--text-2);
-  stroke-width: 1.75;
 }
 .agents-row-badge {
   display: grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
+  width: var(--space-7);
+  height: var(--space-7);
   border: 1px solid var(--divider);
   border-radius: var(--radius-control);
   background: var(--settings-page-bg);
@@ -411,8 +399,6 @@
 }
 
 .agents-row-copy {
-  display: grid;
-  gap: 3px;
   min-width: 0;
 }
 .agents-row-head {
@@ -445,13 +431,6 @@
 .agents-row-open:focus-visible::after {
   outline: 2px solid var(--focus-color);
   outline-offset: -2px;
-}
-.agents-row-copy p {
-  color: var(--muted);
-  font: var(--font-description);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .agents-slot-state {
   display: inline-flex;
@@ -674,7 +653,7 @@
 
 @container settings-preferences (max-width: 640px) {
   .agents-deck-row {
-    grid-template-columns: 40px minmax(0, 1fr);
+    grid-template-columns: var(--space-7) minmax(0, 1fr);
     gap: var(--space-3);
   }
   .agents-row-controls {

@@ -66,7 +66,7 @@ try {
   const installed = workspace.getByRole('region', { name: '已安装技能', exact: true });
   const shared = installed.getByRole('region', { name: '共享技能', exact: true });
   await shared.locator('summary').click();
-  const refreshSkills = installed.getByRole('button', { name: '刷新已安装技能', exact: true });
+  const refreshSkills = workspace.getByRole('button', { name: '刷新已安装技能', exact: true });
   const changedSkills = await page.evaluate(() => {
     const snapshot = window.__settingsResourcesQa.mcpProjection();
     snapshot.skills = [{

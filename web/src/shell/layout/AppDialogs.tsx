@@ -1,5 +1,5 @@
 import type { ComponentProps, Dispatch, MutableRefObject, ReactNode, RefObject, SetStateAction } from 'react';
-import { Keyboard, X } from 'lucide-react';
+import { Keyboard } from 'lucide-react';
 import { ExtensionDetailDialog } from '../../features/extensions/ExtensionDetailDialog';
 import { ExtensionDisplaySettings } from '../../features/extensions/ExtensionDisplaySettings';
 import { ExtensionInstallDialog } from '../../features/extensions/ExtensionInstallDialog';
@@ -10,7 +10,7 @@ import type { ExtensionHostItem, ExtensionInstallPreview } from '../../types/ext
 import type { ConfirmRequest } from '../../shared/ui/ConfirmDialog';
 import { FullPermissionDialog, ToolConfirmDialog } from '../../shared/ui/ConfirmDialog';
 import { DetailDialog } from '../../shared/ui/DetailDialog';
-import { SHORTCUT_ACTIONS, formatShortcut, normalizeShortcuts } from '../../shared/lib/shortcuts';
+import { SHORTCUT_ACTIONS, SHORTCUT_GROUPS, formatShortcut, normalizeShortcuts } from '../../shared/lib/shortcuts';
 import { getActivePreferences } from '../../shared/lib/preferences';
 import type { McpInfo, SkillInfo } from './app-types';
 import type { useAppSettingsController } from '../hooks/useAppSettings';
@@ -197,7 +197,6 @@ export function AppDialogs({
         }}
       />}
       {skills.detail && <SkillDetailDialog
-        key={`${skills.detail.path}:${skills.detail.baseDir}`}
         skill={skills.detail}
         busy={skills.busy}
         error={skills.error}
@@ -206,25 +205,28 @@ export function AppDialogs({
         onClose={skills.onClose}
         onTrust={skills.onTrust}
       />}
-      {shortcuts.open && <DetailDialog side label="快捷键" className="shortcuts-dialog" onClose={shortcuts.close}>
-        {(close, tools) => <>
-        <header className="detail-header"><div className="detail-heading"><span className="detail-icon"><Keyboard /></span><div><h2>快捷键</h2></div></div>{tools}<button className="icon-button" aria-label="关闭快捷键" onClick={close}><X /></button></header>
+      {shortcuts.open && <DetailDialog side icon={Keyboard} layout="list" closeLabel="关闭快捷键" label="快捷键" className="shortcuts-dialog" onClose={shortcuts.close}>
         <div className="shortcut-list">
           {[
-            ['发送消息 / 补充当前任务', 'Enter'],
-            ['排队下一条消息', formatShortcut('Mod+Enter')],
-            ['换行', formatShortcut('Shift+Enter')],
-            ['打开命令与技能', '/'],
-            ['引用工作区文件', '@'],
-            ['关闭浮层', 'Esc'],
-            ...SHORTCUT_ACTIONS.map((action) => [
-              action.label,
-              formatShortcut(normalizeShortcuts(getActivePreferences().shortcuts)[action.id]),
-            ]),
-          ].map(([label, key]) => <div className="shortcut-row" key={label}><span>{label}</span><kbd>{key}</kbd></div>)}
+            { label: '输入与操作', bindings: [
+              ['发送消息 / 补充当前任务', 'Enter'],
+              ['排队下一条消息', formatShortcut('Mod+Enter')],
+              ['换行', formatShortcut('Shift+Enter')],
+              ['打开命令与技能', '/'],
+              ['引用工作区文件', '@'],
+              ['关闭浮层', 'Esc'],
+            ] },
+            ...SHORTCUT_GROUPS.map(group => ({
+              label: group.label,
+              bindings: SHORTCUT_ACTIONS.filter(action => action.group === group.id).map(action => [
+                action.label, formatShortcut(normalizeShortcuts(getActivePreferences().shortcuts)[action.id]),
+              ]),
+            })),
+          ].map(group => <section key={group.label} className="panel-block">
+            <h3>{group.label}</h3>
+            {group.bindings.map(([label, key]) => <div className="shortcut-row" key={label}><span>{label}</span><kbd>{key}</kbd></div>)}
+          </section>)}
         </div>
-        <footer className="detail-footer"><span /><button className="settings-outline" onClick={close}>关闭</button></footer>
-        </>}
       </DetailDialog>}
     </>
   );

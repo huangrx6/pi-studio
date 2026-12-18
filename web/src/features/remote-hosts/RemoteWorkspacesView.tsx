@@ -1,17 +1,14 @@
+import { ActionMenu } from '../../shared/ui/ActionMenu';
+import { PathLabel } from '../../shared/files/PathLabel';
 import { useRemoteList } from './useRemoteList';
 import { PageLoading } from '../../shared/ui/PageLoading';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import {
-  ArrowUpRight,
-  Box,
-  ChevronRight,
-  Database,
-  FileCode2,
+  Ellipsis,
+  Folder,
   FolderOpen,
-  Globe,
   Pencil,
   Plus,
-  ScrollText,
   Server,
   ShieldCheck,
   Terminal as TerminalIcon,
@@ -27,27 +24,6 @@ import { RemoteWorkspaceEditor } from './RemoteWorkspaceEditor';
 import { RemoteWorkspaceBrowserDrawer } from './RemoteWorkspaceBrowserDrawer';
 import { RemoteStageFrame, RemoteWorkspaceShell } from './RemoteHostsStage';
 
-const FOLDER_TONES = ['accent', 'green', 'amber', 'blue', 'rose'] as const;
-type FolderTone = (typeof FOLDER_TONES)[number];
-
-function pickFolderTone(seed: string): FolderTone {
-  let hash = 0;
-  for (let i = 0; i < seed.length; i += 1) {
-    hash = ((hash << 5) - hash + seed.charCodeAt(i)) | 0;
-  }
-  return FOLDER_TONES[Math.abs(hash) % FOLDER_TONES.length];
-}
-
-function pickFolderGlyph(name: string, remotePath: string) {
-  const text = `${name} ${remotePath}`.toLowerCase();
-  if (/db|sql|pg|mongo|redis|data/.test(text)) return Database;
-  if (/docker|k8s|deploy|infra|compose/.test(text)) return Box;
-  if (/log|audit|trace|var\/log/.test(text)) return ScrollText;
-  if (/web|site|html|nginx|www|front/.test(text)) return Globe;
-  if (/src|code|api|app|repo|workspace|project/.test(text)) return FileCode2;
-  return FolderOpen;
-}
-
 export function RemoteWorkspacesView({
   hosts,
   fixedHostId,
@@ -55,6 +31,7 @@ export function RemoteWorkspacesView({
   onHostUpdated,
   onAddHost,
   onImportSsh,
+  refreshKey,
   onRequestCreate,
   onOpenHostTerminal,
 }: {
@@ -64,12 +41,20 @@ export function RemoteWorkspacesView({
   onHostUpdated?: (host: RemoteHost) => void;
   onAddHost?: () => void;
   onImportSsh?: () => void;
+  refreshKey?: number;
   onRequestCreate?: () => void;
   onOpenHostTerminal?: (hostId: string) => void;
 }) {
-  const { items: workspaces, setItems: setWorkspaces, error: loadError, reload: loadWorkspaces } = useRemoteList(window.piApi.remoteWorkspacesList, fixedHostId);
+  const { items: workspaces, setItems: setWorkspaces, error: loadError, reload: loadWorkspaces } = useRemoteList(window.piApi.remoteWorkspacesList, fixedHostId, refreshKey);
   const [editorState, setEditorState] = useState<{ open: boolean; workspace?: RemoteWorkspace }>({ open: false });
   const [browsingWorkspace, setBrowsingWorkspace] = useState<RemoteWorkspace | null>(null);
+  const [menu, setMenu] = useState<{ anchor: HTMLButtonElement; folder: RemoteWorkspace } | null>(null);
+  const beforeSwitch = useRef<(() => Promise<boolean>) | null>(null);
+  const browse = async (ws: RemoteWorkspace) => {
+    if (ws.id === browsingWorkspace?.id) return;
+    if (beforeSwitch.current && !await beforeSwitch.current()) return;
+    setBrowsingWorkspace(ws);
+  };
   const confirm = useActionConfirmation();
   const toast = useSettingsToast();
 
@@ -132,7 +117,7 @@ export function RemoteWorkspacesView({
   if (workspaces === null) {
     if (loadError) return <div role="alert" className="remote-load-error">
       <span>{loadError}</span>
-      <button type="button" className="rh-cta-glass rh-cta-sm" onClick={() => void loadWorkspaces()}>重试</button>
+      <button type="button" className="secondary-button" onClick={() => void loadWorkspaces()}>重试</button>
     </div>;
     return compact ? <LoadingState variant="section">正在读取远程文件夹…</LoadingState>
       : <PageLoading onRetry={() => void loadWorkspaces()}>正在读取远程文件夹…</PageLoading>;
@@ -157,11 +142,25 @@ export function RemoteWorkspacesView({
       {browsingWorkspace && (
         <RemoteWorkspaceBrowserDrawer
           workspace={browsingWorkspace}
+          beforeSwitch={beforeSwitch}
           onHostUpdated={onHostUpdated}
           onClose={() => setBrowsingWorkspace(null)}
         />
       )}
 
+      {menu && (
+        <ActionMenu
+          label={menu.folder.name}
+          anchor={menu.anchor}
+          placement="below"
+          align="end"
+          items={[
+            { label: '编辑文件夹', icon: Pencil, run: () => setEditorState({ open: true, workspace: menu.folder }) },
+            { label: '移除文件夹', icon: Trash2, destructive: true, run: () => void handleDelete(menu.folder) },
+          ]}
+          onClose={() => setMenu(null)}
+        />
+      )}
       {confirm.dialog}
     </>
   );
@@ -170,7 +169,7 @@ export function RemoteWorkspacesView({
     return (
       <>
         <RemoteStageFrame
-          sectionLabel="远程文件 · SFTP 直连"
+          sectionLabel="远程文件"
           footLeft={
             <span className="rh-foot-note">
               <ShieldCheck aria-hidden="true" />
@@ -182,7 +181,7 @@ export function RemoteWorkspacesView({
               {hosts.length > 0 ? `当前可用 ${hosts.length} 台远程主机` : '添加主机后即可挂载任意远端目录'}
             </span>
           }
-          scene="files" title="远端目录，如在案头翻阅"
+          scene="files" title="添加常用的远程目录"
           create={hosts.length ? { label: '添加文件夹', run: handleCreate } : undefined}
           onAddHost={onAddHost} onImportSsh={onImportSsh}
         />
@@ -191,142 +190,43 @@ export function RemoteWorkspacesView({
     );
   }
 
-  const renderBreadcrumbPath = (remotePath: string) => {
-    const raw = remotePath.trim();
-    const isAbs = raw.startsWith('/');
-    const parts = raw.split('/').filter(Boolean);
-    if (parts.length === 0) return <code className="rh-mount-crumb">/</code>;
-    return (
-      <div className="rh-mount-breadcrumbs" title={remotePath}>
-        {isAbs && <span className="rh-mount-slash">/</span>}
-        {parts.map((seg, idx) => (
-          <span key={`${seg}-${idx}`} className="rh-mount-crumb-seg">
-            {idx > 0 && <ChevronRight aria-hidden="true" />}
-            <code>{seg}</code>
-          </span>
-        ))}
-      </div>
-    );
-  };
-
-  const mountedVolumesNode = (
-    <section className="rh-folio-grid" aria-label="远程文件夹">
-      {workspaces.map((ws) => {
-        const tone = pickFolderTone(`${ws.id}:${ws.remotePath}`);
-        const Glyph = pickFolderGlyph(ws.name, ws.remotePath);
-        const segs = ws.remotePath.trim().split('/').filter(Boolean);
-        const rootSeg = segs[0] || '/';
-        const leafSeg = segs[segs.length - 1] || ws.name;
-        return (
-          <article key={ws.id} className={`rh-folder-showcase-card is-tone-${tone}`}>
-            {/* Continuous Single-Path Curved-Shoulder Folder Top with true rounded top-right corner */}
-            <div className="rh-folder-top-wrap">
-              <svg
-                className="rh-folder-top-svg"
-                viewBox="0 0 360 44"
-                preserveAspectRatio="none"
-                aria-hidden="true"
-              >
-                <path
-                  className="rh-folder-top-fill"
-                  d="M 1 44 L 1 16 Q 1 1 16 1 L 128 1 C 148 1 154 28 178 28 L 344 28 Q 359 28 359 44 Z"
-                />
-                <path
-                  className="rh-folder-top-stroke"
-                  d="M 1 44 L 1 16 Q 1 1 16 1 L 128 1 C 148 1 154 28 178 28 L 344 28 Q 359 28 359 44"
-                  fill="none"
-                  vectorEffect="non-scaling-stroke"
-                />
-              </svg>
-
-              <div className="rh-folder-ear-label">
-                <Server aria-hidden="true" />
-                <span>{ws.hostName || '远程主机'}</span>
-              </div>
-
-              <div className="rh-folder-top-tools">
-                {onOpenHostTerminal && ws.hostId && (
-                  <button
-                    type="button"
-                    className="rh-icon-btn"
-                    title="打开所属主机终端"
-                    aria-label={`打开 ${ws.name} 所属主机终端`}
-                    onClick={() => onOpenHostTerminal(ws.hostId)}
-                  >
-                    <TerminalIcon aria-hidden="true" />
-                  </button>
-                )}
-                <button
-                  type="button"
-                  className="rh-icon-btn"
-                  title="编辑文件夹"
-                  aria-label={`编辑 ${ws.name}`}
-                  onClick={() => setEditorState({ open: true, workspace: ws })}
-                >
-                  <Pencil aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  className="rh-icon-btn is-danger"
-                  title="移除文件夹"
-                  aria-label={`移除 ${ws.name}`}
-                  onClick={() => { void handleDelete(ws); }}
-                >
-                  <Trash2 aria-hidden="true" />
-                </button>
-              </div>
-            </div>
-
-            <div className="rh-folder-pocket">
-              <div className="rh-folder-aura" aria-hidden="true" />
-              <button
-                type="button"
-                className="rh-folder-hit"
-                onClick={() => setBrowsingWorkspace(ws)}
-              >
-                {/* Compact Per-Folder Identity Fan (Unique tone + real path segments + type glyph) */}
-                <div className="rh-folder-fan" aria-hidden="true">
-                  <div className="rh-fan-sheet is-left">
-                    <span className="rh-fan-tag">/{rootSeg}</span>
-                    <div className="rh-fan-skeleton">
-                      <i className="is-w70" />
-                      <i className="is-w50" />
-                    </div>
-                  </div>
-
-                  <div className="rh-fan-sheet is-mid">
-                    <span className={`rh-fan-sheet-head is-${tone}`}>
-                      <Glyph />
-                    </span>
-                    <span className="rh-fan-leaf">{leafSeg}</span>
-                  </div>
-
-                  <div className="rh-fan-sheet is-right">
-                    <span className="rh-fan-tag">SFTP</span>
-                    <div className="rh-fan-skeleton">
-                      <i className="is-w85" />
-                      <i className="is-w45" />
-                    </div>
-                  </div>
-                </div>
-
-                <div className="rh-folder-meta">
-                  <div className="rh-folder-title-line">
-                    <strong>{ws.name}</strong>
-                    <span className="rh-folder-open-arrow" aria-hidden="true">
-                      <ArrowUpRight />
-                    </span>
-                  </div>
-                  {renderBreadcrumbPath(ws.remotePath)}
-                  {ws.description && <p className="rh-folio-desc">{ws.description}</p>}
-                </div>
+  const mountedVolumesNode = groupedByHost.map(group => (
+    <section className="rh-volume" key={group.hostId || group.hostName}>
+      <header className="rh-volume-head">
+        <Server aria-hidden="true" />
+        <h2 title={group.hostName}>{group.hostName}</h2>
+        {group.hostEndpoint && <PathLabel path={group.hostEndpoint} />}
+        <span>{group.items.length} 个目录</span>
+        {onOpenHostTerminal && group.hostId && (
+          <button type="button" className="rh-volume-terminal" aria-label={`打开 ${group.hostName} 的终端`}
+            onClick={() => onOpenHostTerminal(group.hostId)}>
+            <TerminalIcon aria-hidden="true" />终端
+          </button>
+        )}
+      </header>
+      <div className="rh-folders">
+        {group.items.map(ws => {
+          const selected = browsingWorkspace?.id === ws.id;
+          return (
+            <article key={ws.id} className="rh-folder" data-selected={selected || undefined}>
+              <button type="button" className="rh-folder-hit" aria-current={selected || undefined}
+                onClick={() => void browse(ws)}>
+                {selected ? <FolderOpen aria-hidden="true" /> : <Folder aria-hidden="true" />}
+                <strong title={ws.name}>{ws.name}</strong>
+                <PathLabel path={ws.remotePath} />
+                {ws.description && <span title={ws.description}>{ws.description}</span>}
               </button>
-            </div>
-          </article>
-        );
-      })}
+              <button type="button" className="rh-icon-btn" aria-haspopup="menu"
+                aria-expanded={menu?.folder.id === ws.id} aria-label={`${ws.name} 更多操作`}
+                onClick={event => setMenu({ anchor: event.currentTarget, folder: ws })}>
+                <Ellipsis aria-hidden="true" />
+              </button>
+            </article>
+          );
+        })}
+      </div>
     </section>
-  );
+  ));
 
   const compactListNode = (
     <section className="remote-card-list" aria-label="远程文件夹列表">
@@ -336,7 +236,7 @@ export function RemoteWorkspacesView({
             <button
               type="button"
               className="remote-host-main"
-              onClick={() => setBrowsingWorkspace(ws)}
+              onClick={() => void browse(ws)}
             >
               <div className="remote-host-head">
                 <strong>{ws.name}</strong>
@@ -357,7 +257,7 @@ export function RemoteWorkspacesView({
                 className="icon-button"
                 title="打开并查看文件"
                 aria-label={`打开 ${ws.name}`}
-                onClick={() => setBrowsingWorkspace(ws)}
+                onClick={() => void browse(ws)}
               >
                 <FolderOpen aria-hidden="true" />
               </button>
@@ -403,23 +303,17 @@ export function RemoteWorkspacesView({
         <RemoteWorkspaceShell
           title="远程文件"
           count={workspaces.length}
-          subtitle="直接浏览与编辑远程服务器上的常用目录，保存前自动校验防覆盖"
+          subtitle={`${groupedByHost.length} 台主机 · 保存前自动检查文件变更`}
           actions={
             <button
               type="button"
-              className="rh-cta-primary rh-cta-sm"
+              className="primary-button"
               disabled={hosts.length === 0}
               onClick={handleCreate}
             >
               <Plus aria-hidden="true" />
               <span>添加文件夹</span>
             </button>
-          }
-          footer={
-            <>
-              <span>已挂载 {workspaces.length} 个远程目录 · 分布于 {groupedByHost.length} 台主机</span>
-              <span>点击任意目录打开双栏远程文件浏览器</span>
-            </>
           }
         >
           {mountedVolumesNode}
@@ -446,16 +340,7 @@ export function RemoteWorkspacesView({
       {workspaces.length === 0 ? (
         <SettingsEmptyState
           variant="inline" scene="files"
-          title="远端目录，如在案头翻阅"
-          actions={hosts.length > 0 ? (
-            <button
-              type="button"
-              className="settings-save"
-              onClick={handleCreate}
-            >
-              <Plus aria-hidden="true" />添加文件夹
-            </button>
-          ) : undefined}
+          title="暂无远程文件夹"
         />
       ) : compactListNode}
 

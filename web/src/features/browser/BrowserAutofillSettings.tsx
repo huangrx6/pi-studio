@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { SettingsEmptyState } from '../../shared/settings/SettingsEmptyState';
 import {
-  ChevronLeft, ChevronRight, Copy, Eye, EyeOff, Globe, KeyRound,
+  ChevronLeft, ChevronRight, Copy, Eye, EyeOff, Globe,
   Plus, Search, Trash2, Upload,
 } from 'lucide-react';
 import { PreferenceGroup, PreferenceRow } from '../../shared/settings/PreferenceGroup';
@@ -297,13 +298,13 @@ export function BrowserAutofillSettings({
             </div>
           )}
           {passwords.length === 0 ? (
-            <div className="browser-vault-empty">
-              <KeyRound aria-hidden="true" />
-              <strong>{passwordLocked ? '密码库已被系统钥匙串锁定' : '保存的密码会显示在这里'}</strong>
-              <p>{passwordLocked ? '请在系统钥匙串中允许 Weave 访问后重新打开设置' : '可手动添加账号密码，或直接导入浏览器导出的 .csv 文件'}</p>
-            </div>
+            <SettingsEmptyState variant="inline" bare scene="secrets"
+              title={passwordLocked ? '密码库已锁定' : passwordAvailable ? '还没有保存密码' : '密码库不可用'}
+              description={passwordLocked ? '请在系统钥匙串中允许 Weave 访问后重新打开设置。'
+                : passwordAvailable ? '可手动添加账号密码，或导入浏览器导出的 CSV 文件。' : undefined}
+            />
           ) : filteredPasswords.length === 0 ? (
-            <p className="browser-settings-empty">没有匹配「{passwordQuery.trim()}」的密码</p>
+            <SettingsEmptyState variant="inline" bare scene="search" role="status" title="没有匹配的密码" />
           ) : (
             <>
               <ul className="browser-vault-list">

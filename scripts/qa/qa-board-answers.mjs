@@ -1,15 +1,16 @@
 // Exercise the actual board with synthetic public events in an isolated Electron profile.
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { launchTestDesktop } from './fixtures/isolated-desktop.mjs';
-import prompts from '../../electron/main/core/openui-prompt.cjs';
 import { resizeToolHost } from './fixtures/tool-panel.mjs';
 import { boardTopics } from './fixtures/board-tabs.mjs';
-import { reportExample, metricExample } from './fixtures/board-components.mjs';
-import { longCallHistory } from './fixtures/board-progress.mjs';
+import { reportExample, metricExample, searchExample } from './fixtures/board-components.mjs';
+import { readDeepSeekResponse } from './fixtures/board-deepseek.mjs';
+import { checkCallSummary, longCallHistory } from './fixtures/board-progress.mjs';
 
+const replayDeepSeek = process.argv.includes('--deepseek');
 const out = path.resolve('.qa/board-answers');
 await mkdir(out, { recursive: true });
 const profile = await mkdtemp(path.join(out, 'profile-'));
@@ -40,7 +41,7 @@ try {
     live ? 'running' : 'ready', live ? 'running' : 'answered', 'standalone', now, now);
   const tool = (name, summary, id, status = 'done') => ({ kind: 'tool', id, name, summary, status });
   const steps = [tool('read', 'index.ts', '1'), tool('edit', 'search.ts', '2'), tool('bash', 'pnpm test', '3')];
-  const block = prompts.OPENUI_PROMPT.split('## 示例\n')[1];
+  const block = '```openui\n' + searchExample + '\n```';
   add('demo', 1, '笔记搜索与索引');
   turn('demo', 1, '如何组织笔记搜索？', '优先匹配标题。', 0);
   turn('demo', 2, '按创建时间排序呢？', '按创建时间降序。', 1);
@@ -62,18 +63,18 @@ try {
   add('changes', 6, '排序对照');
   turn('changes', 1, '调整排序后有什么变化？', '## 修改前\n相关度相同的笔记按创建时间排序。\n\n## 修改后\n相关度相同的笔记按最近编辑时间排序。', 0);
   add('trend', 7, '延迟变化');
-  const line = process.argv.includes('--deepseek')
-    ? JSON.parse(await readFile(path.resolve('.qa/board-deepseek/trends.json'), 'utf8')).response
+  const line = replayDeepSeek
+    ? await readDeepSeekResponse('trends')
     : 'root = Card([CardHeader("延迟变化"), LineChart(["周一","周二","周三"],[Series("优化前",[128,102,120]),Series("优化后",[91,80,83])],"linear","日期","延迟（毫秒）")])';
   turn('trend', 1, '比较三天的延迟变化', '```openui\n' + line + '\n```', 0);
   add('pair', 8, '备份方式');
-  const pair = process.argv.includes('--deepseek')
-    ? JSON.parse(await readFile(path.resolve('.qa/board-deepseek/compare.json'), 'utf8')).response
+  const pair = replayDeepSeek
+    ? await readDeepSeekResponse('compare')
     : 'root = Card([CardHeader("备份方式"), PairCompare("手动备份","自动备份",[CompareRow("触发方式","点击","每天"),CompareRow("导出 ZIP","支持","支持")])])';
   turn('pair', 1, '比较两种备份方式', '```openui\n' + pair + '\n```', 0);
-  if (process.argv.includes('--deepseek')) {
+  if (replayDeepSeek) {
     add('pipeline', 9, '日志处理');
-    const pipeline = JSON.parse(await readFile(path.resolve('.qa/board-deepseek/pipeline.json'), 'utf8')).response;
+    const pipeline = await readDeepSeekResponse('pipeline');
     turn('pipeline', 1, '说明日志处理流程', '```openui\n' + pipeline + '\n```', 0);
   }
   add('tabs', 10, '能力分类');
@@ -84,8 +85,7 @@ try {
     ['verification', 11, '离线验收', reportExample],
     ['metrics', 12, '版本指标', metricExample],
   ]) {
-    const response = process.argv.includes('--deepseek')
-      ? JSON.parse(await readFile(path.resolve('.qa/board-deepseek', key + '.json'), 'utf8')).response : sample;
+    const response = replayDeepSeek ? await readDeepSeekResponse(key) : sample;
     add(key, number, title);
     turn(key, 1, title, '```openui\n' + response + '\n```', 0);
   }
@@ -147,15 +147,17 @@ try {
   await current.locator('.answer-file-grid').waitFor();
   assert.equal(await page.locator('.turn-card').count(), 3);
   assert.equal(await page.locator('.turn-link').count(), 2);
-  assert.equal(await current.locator('.progress-leaves li').count(), 3);
+  const summary = current.locator('.progress-diagram');
+  assert.equal(await summary.locator('.progress-toggle').getAttribute('aria-expanded'), 'false');
   assert.equal(await current.locator('.answer-panel').count(), 4);
   assert.doesNotMatch(await current.innerText(), /root =|SectionItem|pnpm test/);
   await shot('node');
-  assert.equal(await current.locator('.progress-rails').isVisible(), false);
+  assert.equal(await summary.locator('.progress-drawer').count(), 0);
   assert.ok(await current.locator('.turn-content-scroll').evaluate(el => el.scrollHeight <= el.clientHeight + 1));
-  await current.locator('.progress-leaves button').first().click();
-  await current.locator('.progress-inspect').getByText('index.ts').waitFor();
-  await current.locator('.progress-leaves button').first().click();
+  await summary.locator('.progress-toggle').click();
+  assert.equal(await summary.locator('.progress-bucket').count(), 3);
+  assert.match(await summary.locator('.progress-buckets').innerText(), /search.ts/);
+  await summary.locator('.progress-toggle').click();
   await current.locator('.answer-focus').first().click();
   assert.equal(await current.locator('.answer-panel:visible').count(), 1);
   await current.locator('.answer-focus').first().click();
@@ -166,7 +168,7 @@ try {
   assert.equal(await page.locator('.board-detail-modal').count(), 0);
   await current.locator('.turn-heading').click();
   const detail = page.locator('.board-detail-modal');
-  await detail.locator('.progress-rails').waitFor();
+  await detail.locator('.progress-toggle').waitFor();
   await detail.locator('.answer-panel').nth(3).waitFor();
   await detail.locator('.answer-file-grid button').filter({ hasText: 'src' }).click();
   await detail.locator('.answer-file-grid').getByText('index.ts').waitFor();
@@ -182,19 +184,17 @@ try {
   await page.keyboard.press('Escape');
   await detail.waitFor({ state: 'detached' });
   await open('执行进度', 'dark');
-  await page.locator('.progress-leaves li[data-state=running]').waitFor();
-  assert.equal(await page.locator('.progress-leaves li[data-state=idle]').count(), 1);
+  const progress = page.locator('.turn-card .progress-diagram');
+  const toggle = progress.locator('.progress-toggle');
+  await progress.getByText('1 失败', { exact: true }).waitFor();
   await shot('active');
-  const modes = page.locator('.progress-switch');
-  await modes.getByText('1 次失败').click();
-  await page.locator('.progress-leaves li[data-state=failed]').waitFor();
-  await page.locator('.progress-leaves button').first().click();
-  await page.locator('.progress-inspect').getByText('index.ts').waitFor();
-  assert.doesNotMatch(await page.locator('.progress-diagram').innerText(), /pnpm/);
+  await toggle.click();
+  await progress.locator('.progress-task-list li[data-state=running]').waitFor();
+  assert.equal(await progress.locator('.progress-task-list li[data-state=idle]').count(), 1);
+  assert.equal(await progress.locator('.progress-failures li').count(), 1);
+  assert.match(await progress.locator('.progress-bucket-warn').innerText(), /1 次失败/);
+  assert.doesNotMatch(await progress.innerText(), /pnpm/);
   await shot('calls');
-  await modes.getByText(/任务/).click();
-  await page.locator('.progress-leaves li[data-state=running]').waitFor();
-  assert.equal(await page.locator('.progress-inspect').count(), 0);
   // Use the real renderer subscription. A late packet must not extinguish the third checkmark.
   const wire = async (seq, complete) => {
     const payload = { streaming: true, boardSeq: seq, steps, todos: todos.map((title, i) => ({
@@ -205,36 +205,32 @@ try {
     ), payload);
   };
   await wire(4, 3);
-  await page.locator('.progress-leaves li[data-state=done]').nth(2).waitFor();
+  await progress.locator('.progress-task-list li[data-state=done]').nth(2).waitFor();
   await wire(3, 1);
   await page.waitForTimeout(180);
-  assert.equal(await page.locator('.progress-leaves li[data-state=done]').count(), 3);
+  assert.equal(await progress.locator('.progress-task-list li[data-state=done]').count(), 3);
   await shot('live-transition');
   await wire(5, 4);
-  await page.locator('.progress-leaves li[data-state=done]').nth(3).waitFor();
+  await progress.locator('.progress-task-list li[data-state=done]').nth(3).waitFor();
   await open('无计划执行', 'dark');
-  await page.locator('.progress-leaves li[data-state=running]').waitFor();
+  await progress.locator('.progress-chip.is-danger').waitFor();
   await shot('tools');
-  assert.equal(await page.locator('.progress-leaves li').count(), 5);
-  const expandCalls = page.locator('.progress-root button[aria-expanded]');
-  await expandCalls.locator('[aria-label="有未显示的失败记录"]').waitFor();
-  await expandCalls.click();
-  assert.equal(await page.locator('.progress-leaves li').count(), 7);
-  await page.locator('.progress-leaves li[data-state=failed] button').click();
-  await page.locator('.progress-inspect').getByText('old.ts').waitFor();
-  await expandCalls.click();
-  assert.equal(await page.locator('.progress-inspect').count(), 0);
+  assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
+  await toggle.click();
+  assert.equal(await progress.locator('.progress-task-list').count(), 0);
+  assert.equal(await progress.locator('.progress-failures code').innerText(), 'old.ts');
+  assert.match(await progress.locator('.progress-buckets').innerText(), /查阅与检索 3 次/);
+  await toggle.click();
+  assert.equal(await progress.locator('.progress-drawer').count(), 0);
   await open('批量检查记录', 'dark');
   await page.locator('.turn-card .turn-heading').click();
-  await detail.locator('.progress-root button[aria-expanded]').click();
-  const history = detail.locator('.progress-leaves li');
-  assert.equal(await history.count(), 48);
-  await history.nth(35).getByRole('button').click();
-  await detail.locator('.progress-inspect').getByText('test_stage2_members_and_admins.py').waitFor();
+  const history = detail.locator('.progress-diagram');
+  await history.locator('.progress-toggle').click();
+  await checkCallSummary(history);
   await shot('calls-expanded');
   await detail.getByRole('button', { name: '全屏', exact: true }).click();
   await detail.getByRole('button', { name: '退出全屏' }).waitFor();
-  assert.ok(await history.evaluateAll(nodes => nodes.length === 48 && nodes.every(el => el.offsetHeight <= 30)));
+  await checkCallSummary(history);
   await shot('calls-expanded-fullscreen');
   await page.keyboard.press('Escape');
   await open('普通回答', 'dark');
@@ -271,8 +267,9 @@ try {
   await open('排序对照', 'light');
   await page.locator('.answer-panels[data-layout=compare] .answer-next').waitFor();
   await shot('compare');
-  if (process.argv.includes('--deepseek')) {
+  if (replayDeepSeek) {
     await open('日志处理', 'dark');
+    await page.locator('.turn-card').getByRole('button', { name: '逐步查看' }).click();
     const nav = page.locator('.turn-card .answer-path button');
     await nav.nth(2).click();
     await nav.nth(2).press('ArrowRight');
@@ -280,7 +277,7 @@ try {
     await shot('pipeline');
     await page.locator('.turn-card .turn-heading').click();
     await detail.getByRole('button', { name: '全屏', exact: true }).click();
-    await detail.getByText('展开全部', { exact: true }).click();
+    await detail.getByRole('button', { name: '逐步查看' }).waitFor();
     assert.equal(await detail.locator('.answer-panel:visible').count(), 6);
     await detail.getByText('逐步查看', { exact: true }).click();
     await detail.locator('.answer-path button').last().click();

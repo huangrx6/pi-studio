@@ -315,8 +315,8 @@
 }
 
 .needs-you-option-card[aria-pressed="true"] .needs-you-check-dot {
-  border-color: var(--accent);
-  background: var(--accent);
+  border-color: var(--control-fill);
+  background: var(--control-fill);
 }
 
 .needs-you-option-card small {
@@ -419,26 +419,8 @@
   gap: 6px;
 }
 
-.needs-you-ghost-btn {
-  height: 30px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--muted);
-  font-size: var(--text-label);
-  font-weight: var(--weight-medium);
-  cursor: pointer;
-}
-
-.needs-you-ghost-btn:hover:not(:disabled) {
-  background: var(--surface-hover);
-  color: var(--text);
-}
-
-.needs-you-submit-btn {
-  height: 30px;
-  padding: 0 12px;
+.needs-you-footer-actions > button {
+  height: var(--control-sm);
 }
 
 /* Spacious Attention Item Detail Modal */
@@ -660,26 +642,24 @@
 
 .needs-you-decisions { display: contents; }
 .needs-you-dialog:not([data-page]) {
-  .needs-you-body { padding: var(--drawer-gutter); gap: var(--drawer-gap); }
+  .needs-you-body { gap: var(--drawer-gap); }
   .needs-you-item { padding: var(--space-3); background: var(--studio-surface); }
-  .needs-you-footer { padding-inline: var(--drawer-gutter); }
   .needs-you-footer-actions { flex: none; }
   .needs-you-item-title { min-width: 0; }
   .needs-you-ready-group { min-width: 0; }
 }
-.needs-you-dialog[data-page] .needs-you-body {
+.needs-you-dialog .needs-you-body {
   gap: var(--space-4);
-  padding: var(--page-gap) var(--page-inset);
+  padding: var(--drawer-gutter) var(--panel-inset);
 }
 .needs-you-dialog[data-page] .needs-you-item { padding: var(--space-5); gap: var(--space-3); min-width: 0; }
 .needs-you-dialog[data-page] .needs-you-copy { font: var(--font-body); -webkit-line-clamp: 5; }
 .needs-you-dialog[data-page] .needs-you-item-title strong { white-space: normal; }
-.needs-you-dialog[data-page] :is(.needs-you-footer, .needs-you-error) { padding-inline: var(--page-inset); }
+.needs-you-dialog :is(.needs-you-footer, .needs-you-error) { padding-inline: var(--panel-inset); }
 .needs-you-dialog[data-page] .needs-you-empty { gap: var(--space-3); }
 .needs-you-dialog[data-page] .needs-you-empty strong { font: var(--font-subtitle); }
 .needs-you-dialog[data-page] .needs-you-empty p { font: var(--font-body); color: var(--muted); }
 @container studio-detail (min-width: 980px) {
-  .needs-you-dialog[data-page]:has(.needs-you-decisions ~ .needs-you-ready-group) > * { --page-inset: var(--page-wide); }
   .needs-you-dialog[data-page] .needs-you-inner:has(.needs-you-decisions ~ .needs-you-ready-group) {
     .needs-you-body {
       display: grid;

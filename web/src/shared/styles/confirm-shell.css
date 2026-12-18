@@ -8,7 +8,7 @@ dialog.confirm-native-dialog .confirm-card { padding: var(--settings-group-gap);
   font: var(--font-heading);
   overflow-wrap: anywhere;
 }
-.confirm-native-dialog .confirm-close { width: var(--settings-icon-hit); height: var(--settings-icon-hit); }
+.confirm-native-dialog .confirm-close { width: var(--icon-button); height: var(--icon-button); }
 .confirm-native-dialog .confirm-body { margin-top: var(--space-3); }
 .confirm-native-dialog .confirm-text { font: var(--font-body); }
 .confirm-native-dialog .confirm-actions { flex-wrap: wrap; margin-top: var(--space-5); }
@@ -22,28 +22,6 @@ dialog.confirm-native-dialog .confirm-card { padding: var(--settings-group-gap);
   font-weight: var(--weight-medium);
   line-height: 1;
 }
-.confirm-native-dialog .confirm-cancel {
-  border-color: var(--border-strong);
-  background: var(--control-bg);
-  color: var(--text-2);
-}
-.confirm-native-dialog .confirm-cancel:hover:not(:disabled) {
-  border-color: var(--border-hover);
-  background: var(--control-hover-bg);
-  color: var(--text);
-}
-.confirm-native-dialog .confirm-accept:not(.danger-button) {
-  border-color: var(--button-bg);
-  background: var(--button-bg);
-  color: var(--on-button);
-}
-.confirm-native-dialog .confirm-accept:not(.danger-button):hover:not(:disabled) {
-  border-color: var(--button-bg);
-  background: var(--button-bg);
-  color: var(--on-button);
-  filter: brightness(1.08);
-}
-
 .confirm-explanation,
 .confirm-risk {
   margin: var(--space-3) 0 0;

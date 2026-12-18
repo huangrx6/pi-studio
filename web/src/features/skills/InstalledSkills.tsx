@@ -1,7 +1,9 @@
+import { createPortal } from 'react-dom';
+import { useResourceFilter } from '../../shared/ui/ResourceFilter';
 import { PathLabel } from '../../shared/files/PathLabel';
 import { SettingsEmptyState } from '../../shared/settings/SettingsEmptyState';
 import { useState } from 'react';
-import { ArrowUpRight, BookOpen, FileText, Folder, FolderOpen, Folders, Library, Puzzle, RotateCw, Trash2, X } from 'lucide-react';
+import { ArrowUpRight, BookOpen, FileText, Folder, FolderOpen, Folders, Library, Puzzle, RotateCw, Trash2 } from 'lucide-react';
 import { Accordion } from '../../shared/ui/Accordion';
 import { DetailDialog } from '../../shared/ui/DetailDialog';
 import '../../shared/styles/resource-list.css';
@@ -38,7 +40,8 @@ export type InstalledSkill = {
   disableModelInvocation: boolean;
 };
 
-export function InstalledSkills<T extends InstalledSkill>({ skills, errors, paths, workspaceName, busy, refreshing = false, onRefresh, onOpen, onTrust, onDelete }: {
+export function InstalledSkills<T extends InstalledSkill>({ toolsHost, skills, errors, paths, workspaceName, busy, refreshing = false, onRefresh, onOpen, onTrust, onDelete }: {
+  toolsHost?: HTMLDivElement | null;
   skills: readonly T[];
   errors: readonly { path: string; message: string }[];
   paths: { userStudio: string; userAgents: string; projectStudio: string; projectAgents: string };
@@ -53,30 +56,39 @@ export function InstalledSkills<T extends InstalledSkill>({ skills, errors, path
   const [showDirectories, setShowDirectories] = useState(false);
   const directories = SKILL_GROUPS.flatMap(({ pathKey, title }) =>
     pathKey && paths[pathKey] ? [{ title, path: paths[pathKey] }] : []);
+  const { visible, toolbar, noResults, active } = useResourceFilter(skills, '已安装技能', [
+    { label: '全局', matches: s => s.scope === 'user' },
+    { label: '项目', matches: s => s.scope === 'project' },
+    { label: '待信任', matches: s => !s.trusted },
+  ], s => [s.name, s.path, s.description, s.ownerPluginId]);
   const groups = SKILL_GROUPS.map(group => ({
     ...group,
-    items: skills.filter(skill => skill.scope === group.scope && skill.origin === group.origin),
+    items: visible.filter(skill => skill.scope === group.scope && skill.origin === group.origin),
   })).filter(group => group.items.length > 0);
 
+  const tools = <>
+    {directories.length > 0 && (
+      <button type="button" className="skill-library-action" aria-label="技能目录" title="技能目录" aria-haspopup="dialog" onClick={() => setShowDirectories(true)}>
+        <FolderOpen aria-hidden="true" /><span>技能目录</span>
+      </button>
+    )}
+    {onRefresh && (
+      <button type="button" className="skill-library-action" aria-label="刷新已安装技能" title="刷新已安装技能" disabled={busy || refreshing} onClick={onRefresh}>
+        <RotateCw aria-hidden="true" className={refreshing ? 'spin' : undefined} />
+        <span>{refreshing ? '正在刷新…' : '刷新'}</span>
+      </button>
+    )}
+  </>;
   return (
     <section className="installed-skills" aria-label="已安装技能">
-      <header className="skill-library-heading">
-        <h2>已安装技能{groups.length > 1 && <span>{skills.length}</span>}</h2>
-        <div className="skill-library-actions">
-          {directories.length > 0 && (
-            <button type="button" className="skill-library-action" aria-haspopup="dialog" onClick={() => setShowDirectories(true)}>
-              <FolderOpen aria-hidden="true" />技能目录
-            </button>
-          )}
-          {onRefresh && (
-            <button type="button" className="skill-library-action" disabled={busy || refreshing} onClick={onRefresh}>
-              <RotateCw aria-hidden="true" className={refreshing ? 'spin' : undefined} />
-              {refreshing ? '正在刷新…' : '刷新已安装技能'}
-            </button>
-          )}
-        </div>
-      </header>
+      {toolsHost === undefined ? (
+        <header className="skill-library-heading">
+          <h2>已安装技能{groups.length > 1 && <span>{skills.length}</span>}</h2>
+          <div className="skill-library-actions">{tools}</div>
+        </header>
+      ) : toolsHost && createPortal(tools, toolsHost)}
 
+      {toolbar}
       {!skills.length ? (
         <SettingsEmptyState
           heading="h3"
@@ -85,14 +97,14 @@ export function InstalledSkills<T extends InstalledSkill>({ skills, errors, path
           description="从本地或下方技能源安装技能，让 AI 按既定步骤处理常见任务。"
         />
       ) : (
-        <div className="skill-groups-stack">
+        noResults || <div className="skill-groups-stack" key={active ? 'filtered' : 'all'}>
           {groups.map(group => {
             const { key, title, icon: Icon, scope, items } = group;
             return (
               <section className="installed-skill-group" aria-label={title} key={key}>
                 <Accordion
                   summaryClassName="installed-skill-group-heading"
-                  defaultOpen={items.length <= DEFAULT_OPEN_GROUP_LIMIT}
+                  defaultOpen={active || groups.length === 1 || items.length <= DEFAULT_OPEN_GROUP_LIMIT}
                   badge={`${items.length} 个`}
                   summary={<>
                     <span className="skill-group-badge" data-origin={group.origin} aria-hidden="true"><Icon /></span>
@@ -172,15 +184,11 @@ export function InstalledSkills<T extends InstalledSkill>({ skills, errors, path
       )}
 
       {showDirectories && (
-        <DetailDialog side label="技能目录" className="skill-directories-dialog" onClose={() => setShowDirectories(false)}>{(close, tools) => <>
-          <header className="detail-header">
-            <div className="detail-heading"><h2>技能目录</h2></div>
-            {tools}<button type="button" className="icon-button" aria-label="关闭技能目录" onClick={close}><X aria-hidden="true" /></button>
-          </header>
+        <DetailDialog side layout="list" closeLabel="关闭技能目录" label="技能目录" className="skill-directories-dialog" onClose={() => setShowDirectories(false)}>
           <div className="detail-body"><dl className="skill-directory-list">
             {directories.map(({ title, path }) => <div key={title}><dt>{title}</dt><dd><PathLabel path={path} /></dd></div>)}
           </dl></div>
-        </>}</DetailDialog>
+        </DetailDialog>
       )}
 
       {errors.length > 0 && (

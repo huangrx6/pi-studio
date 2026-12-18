@@ -132,16 +132,6 @@ dialog.log-viewer-dialog::backdrop {
   flex: none;
 }
 
-.log-viewer-actions .spin {
-  animation: log-viewer-spin var(--loading-spin-duration) linear infinite;
-}
-
-@keyframes log-viewer-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 /* Row 2: Unified Recessed Filter Bar (all controls 30px height, 8px radius) */
 .log-viewer-toolbar {
   display: flex;
@@ -312,45 +302,13 @@ dialog.log-viewer-dialog::backdrop {
 
 /* Full-Canvas Centered Empty / Loading Stage */
 .log-viewer-empty-stage {
+  overflow: auto;
   flex: 1 1 auto;
   min-height: 0;
   display: grid;
   place-items: center;
   padding: var(--space-6);
   background: var(--dialog-surface);
-}
-
-.log-viewer-empty-card {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-  max-width: 380px;
-  gap: var(--space-2);
-}
-
-.log-viewer-empty-visual {
-  display: grid;
-  place-items: center;
-  margin-bottom: var(--space-2);
-}
-
-.log-viewer-empty-visual svg {
-  display: block;
-}
-
-.log-viewer-empty-card h3 {
-  margin: 0;
-  font-size: var(--text-body);
-  font-weight: var(--weight-semibold);
-  color: var(--text);
-}
-
-.log-viewer-empty-card p {
-  margin: 0;
-  font-size: var(--text-description);
-  color: var(--muted);
-  line-height: var(--leading-relaxed);
 }
 
 /* Split Master-Detail (only when logs exist) */

@@ -1,37 +1,39 @@
-/* 3. 端口映射 — 纯净光桥舞台 + 双层全宽光纤桥接卡（丝滑单色调 + 通栏可视化隧道轨） */
-
-/* ---- Cyberdefend 风格端口映射节点贝塞尔拓扑流（外框包裹 + 左右等高对称紧凑） ---- */
 .rh-topo-frame {
   display: flex;
   flex-direction: column;
   border-radius: var(--radius-panel);
   border: 1px solid var(--border);
-  background: var(--surface-raised);
-  box-shadow: var(--shadow-float);
+  background: var(--studio-background);
+  --topology-columns: minmax(260px, 1fr) minmax(100px, 0.55fr) minmax(260px, 1fr);
   overflow: hidden;
 }
 
 .rh-topo-head {
-  display: grid;
-  grid-template-columns: minmax(260px, 1fr) minmax(100px, 0.55fr) minmax(260px, 1fr);
-  gap: 0;
+  display: flex;
+  justify-content: space-between;
+  background: var(--studio-surface);
   padding: var(--space-3) var(--space-5);
   border-bottom: 1px solid var(--divider);
-  font-family: var(--mono);
-  font-size: var(--text-caption);
-  letter-spacing: 0.04em;
+  font: var(--font-label);
   color: var(--muted);
 }
-.rh-topo-head span:nth-child(2) {
-  text-align: center;
+.rh-topo-head span {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  white-space: nowrap;
+  color: var(--text-2);
 }
-.rh-topo-head span:last-child {
-  text-align: right;
+.rh-topo-head svg { width: var(--icon-sm); height: var(--icon-sm); }
+.rh-topo-summary {
+  font: var(--font-description);
+  color: var(--muted);
+  white-space: nowrap;
 }
 
 .rh-topo-stage {
   display: grid;
-  grid-template-columns: minmax(260px, 1fr) minmax(100px, 0.55fr) minmax(260px, 1fr);
+  grid-template-columns: var(--topology-columns);
   align-items: stretch;
   padding: var(--space-4) var(--space-5);
   min-height: 112px;
@@ -54,8 +56,8 @@
   min-height: 76px;
   padding: var(--space-3);
   border-radius: var(--radius-card);
-  border: 1px solid var(--divider);
-  background: var(--tint-neutral);
+  border: 1px solid var(--border);
+  background: var(--studio-background);
   box-sizing: border-box;
   transition: border-color var(--transition-fast), background-color var(--transition-fast);
 }
@@ -64,8 +66,8 @@
   border-color: var(--border-hover);
   background: var(--surface-hover);
 }
-.rh-topo-node.is-reachable {
-  border-color: var(--success-border);
+.rh-topo-node.is-reachable.is-highlight {
+  border-color: var(--accent-border);
 }
 .rh-topo-node.is-unreachable.is-highlight {
   border-color: var(--error-border);
@@ -135,18 +137,14 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 4px var(--space-2);
-  border: 1px solid var(--divider);
-  border-radius: var(--radius-inner);
-  background: var(--surface-raised);
-  color: var(--text);
-  font-size: var(--text-caption);
+  padding: var(--space-1) 0;
+  background: transparent;
+  color: var(--text-2);
+  font-size: var(--text-description);
   cursor: pointer;
+  overflow-wrap: anywhere;
 }
-.rh-topo-copy-addr:hover {
-  border-color: var(--border-hover);
-  background: var(--surface-hover);
-}
+.rh-topo-copy-addr:hover { color: var(--accent); }
 .rh-topo-copy-addr svg {
   width: var(--icon-xs);
   height: var(--icon-xs);
@@ -185,6 +183,8 @@
 }
 
 .rh-topo-svg {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   display: block;
@@ -200,7 +200,7 @@
   transition: stroke var(--transition-fast), opacity var(--transition-fast), stroke-width var(--transition-fast);
 }
 .rh-topo-curve.is-reachable {
-  stroke: var(--success);
+  stroke: var(--accent);
   stroke-dasharray: none;
   opacity: 0.55;
 }
@@ -211,21 +211,6 @@
 .rh-topo-curve.is-highlight {
   stroke-width: 2.2;
   opacity: 1;
-}
-
-.rh-topo-curve-flow {
-  fill: none;
-  stroke: var(--success);
-  stroke-width: 2.5;
-  stroke-dasharray: 10 22;
-  stroke-linecap: round;
-  animation: rh-topo-dash 1.4s linear infinite;
-}
-
-@keyframes rh-topo-dash {
-  to {
-    stroke-dashoffset: -32;
-  }
 }
 
 .rh-topo-target-ports {
@@ -240,17 +225,11 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  padding: 4px var(--space-2);
-  border-radius: var(--radius-inner);
-  background: var(--surface-raised);
-  border: 1px solid var(--divider);
-  font-size: var(--text-caption);
-  transition: background-color var(--transition-fast), border-color var(--transition-fast);
+  padding: var(--space-1) 0;
+  font-size: var(--text-description);
 }
-.rh-topo-target-ports li.is-highlight {
-  background: var(--surface-hover);
-  border-color: var(--border-hover);
-}
+.rh-topo-target-ports li + li { border-top: 1px solid var(--divider); }
+.rh-topo-target-ports li.is-highlight code { color: var(--accent); }
 .rh-topo-target-ports code {
   font-family: var(--mono);
   font-weight: var(--weight-medium);
@@ -262,4 +241,23 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.rh-inline-target { display: none; }
+.rh-topo-target-ports code { overflow-wrap: anywhere; }
+.rh-topo-alert-line { overflow-wrap: anywhere; flex-wrap: wrap; }
+@container remote-hosts (max-width: 735px) {
+  .rh-topo-head, .rh-topo-wires, .rh-topo-pin, .rh-topo-right { display: none; }
+  .rh-topo-stage { display: block; padding: 0; }
+  .rh-topo-frame { border: none; }
+  .rh-inline-target {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    font: var(--font-description);
+    color: var(--muted);
+    overflow-wrap: anywhere;
+  }
+  .rh-inline-target svg { width: var(--icon-sm); height: var(--icon-sm); }
 }

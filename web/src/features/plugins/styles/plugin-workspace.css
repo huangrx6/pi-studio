@@ -79,69 +79,6 @@
   max-width: none;
   margin-inline: 0;
 }
-.plugin-workspace-actions {
-  display: flex;
-  flex: none;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-}
-.plugin-workspace-actions:empty {
-  display: none;
-}
-.plugin-workspace-actions svg {
-  width: var(--icon-sm);
-  height: var(--icon-sm);
-  flex: none;
-}
-.settings-content .plugin-workspace-actions > .settings-outline {
-  border-color: var(--border-strong);
-  background: var(--control-bg);
-  color: var(--text);
-}
-.settings-content .plugin-workspace-actions > .settings-outline:hover:not(:disabled) {
-  border-color: var(--border-hover);
-  background: var(--control-hover-bg);
-  color: var(--text);
-}
-.settings-content .plugin-workspace-actions > .settings-add-button {
-  border-color: var(--button-bg);
-  background: var(--button-bg);
-  color: var(--on-button);
-  font-weight: var(--weight-medium);
-}
-.settings-content .plugin-workspace-actions > .settings-add-button:hover:not(:disabled) {
-  border-color: var(--button-bg);
-  background: var(--button-bg);
-  color: var(--on-button);
-  opacity: 0.88;
-}
-.settings-content .plugin-workspace-actions > .settings-add-button:disabled {
-  border-color: var(--divider);
-  background: var(--surface-raised);
-  color: var(--disabled-text);
-  opacity: 1;
-}
-
-@container settings-preferences (max-width: 550px) {
-  .plugin-workspace-actions > .settings-outline {
-    inline-size: var(--control-sm);
-    padding-inline: 0;
-  }
-  .plugin-workspace-actions > .settings-outline > span {
-    display: none;
-  }
-}
-
-@container settings-preferences (max-width: 420px) {
-  .plugin-workspace-actions > .settings-add-button {
-    inline-size: var(--control-sm);
-    padding-inline: 0;
-  }
-  .plugin-workspace-actions > .settings-add-button > span {
-    display: none;
-  }
-}
 
 /* 共享的空状态面板：统一视觉语言，避免各子页拼贴风格不一的插图。 */
 .plugin-hub-empty {
@@ -169,7 +106,6 @@
 .plugin-hub-empty-mark svg {
   width: var(--icon-lg);
   height: var(--icon-lg);
-  stroke-width: 1.65;
 }
 .plugin-hub-empty h3 {
   margin: 0;
@@ -208,7 +144,7 @@
   padding: var(--space-4) 18px;
   border: 1px solid var(--divider);
   border-radius: var(--radius-card);
-  background: var(--surface-subtle);
+  background: var(--surface-section);
 }
 .plugin-flat-section > h3,
 .plugin-flat-section-head h3 {

@@ -12,7 +12,6 @@ import {
   formatShortcut,
   formatShortcutParts,
   normalizeShortcuts,
-  resolvePlatform,
   shortcutConflict,
 } from '../../shared/lib/shortcuts.ts';
 import './styles/shortcut-settings.css';
@@ -36,6 +35,7 @@ export function ShortcutSettings({ preferences, onChange }: {
   const [status, setStatus] = useState('');
   const recordingButton = useRef<HTMLButtonElement | null>(null);
   const page = useRef<HTMLDivElement>(null);
+  const help = "点击按键后，按下新的组合键即可保存。";
   const helpId = useId();
   const customActions = SHORTCUT_ACTIONS.filter(action => shortcuts[action.id] !== action.default);
 
@@ -165,19 +165,17 @@ export function ShortcutSettings({ preferences, onChange }: {
     </li>;
   }
 
-  const isMac = resolvePlatform() === 'mac';
-
   return <div className="settings-preference-page shortcut-settings" ref={page}>
-    <SettingsPageHeader title="快捷键" iconPosition="end" iconName="shortcuts"
-      meta={<span id={helpId}>点选右侧按键，按下带修饰键的新组合即可保存；{isMac ? '当前按 macOS 显示（⌘ / ⌥ / ⇧），Windows 与 Linux 自动适配为 Ctrl / Alt / Shift。' : '当前按 Windows / Linux 显示（Ctrl / Alt / Shift），macOS 自动适配为 ⌘ / ⌥ / ⇧。'}</span>} />
-    <p className="sr-only" role="status" aria-atomic="true">{status}</p>
-    <div className="settings-preference-groups">
-      {customActions.length > 0 && <div className="shortcut-summary-bar">
-        <span>已自定义 {customActions.length} 项</span>
+    <SettingsPageHeader title="快捷键" hint={help}
+      actions={customActions.length > 0 && <>
+        <span className="shortcut-custom-count">已自定义 {customActions.length} 项</span>
         <button type="button" className="secondary-button" title="恢复所有快捷键的默认值" onClick={resetAll}>
           <RotateCcw aria-hidden="true" />恢复默认
         </button>
-      </div>}
+      </>} />
+    <span id={helpId} className="sr-only">{help}</span>
+    <p className="sr-only" role="status" aria-atomic="true">{status}</p>
+    <div className="settings-preference-groups">
       {SHORTCUT_GROUPS.map(group => {
         const items = SHORTCUT_ACTIONS.filter(action => action.group === group.id);
         return <section className="shortcut-section" key={group.id} aria-label={group.label}>

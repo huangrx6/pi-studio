@@ -57,7 +57,6 @@
   padding: 0 var(--space-3);
   border: var(--field-border-width) solid var(--border);
   border-radius: var(--radius-control);
-  background: var(--surface);
   color: var(--text);
   font-size: var(--text-label);
 }
@@ -132,8 +131,6 @@
 .role-settings-page :is(.settings-save, .settings-outline, .settings-text-button) {
   min-height: var(--settings-control-height);
 }
-.role-settings-page .settings-page-header-icon > .lucide-bot { stroke-width: 1.35; }
-.role-settings-page .settings-page-header-icon .lucide-bot path:first-child { stroke: var(--accent); }
 .role-settings-links .subagent-default-row { grid-template-columns: minmax(0, 1fr) auto; }
 .role-settings-links .subagent-default-row + .subagent-default-row { border-top: 1px solid var(--divider); margin-top: var(--space-4); padding-top: var(--space-4); }
 .role-settings-links h3 { margin: 0; font: var(--font-label); color: var(--text); }

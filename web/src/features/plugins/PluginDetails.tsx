@@ -1,5 +1,4 @@
 import { PathLabel } from '../../shared/files/PathLabel';
-import { DrawerTools } from '../../shared/ui/SideDrawer';
 import {
   Ellipsis,
   ArrowUpCircle,
@@ -14,14 +13,12 @@ import {
   RefreshCw,
   RotateCcw,
   Trash2,
-  X,
 } from 'lucide-react';
 import { useId, useMemo, useState, type ReactNode } from 'react';
 import { ActionMenu, type MenuAction } from '../../shared/ui/ActionMenu';
-import { HintButton } from '../../shared/ui/HintButton';
 import { Select } from '../../shared/ui/Select';
 import { SettingsTabs } from '../../shared/settings/SettingsTabs';
-import { catalogCover, PluginPreview } from './PluginPreview';
+import { catalogCover, libraryArt, PluginPreview } from './PluginPreview';
 import { LoadingIndicator } from '../../shared/ui/LoadingState';
 import { SettingsDialog } from '../../shared/settings/SettingsDialog';
 import { useSettingsToast } from '../../shared/settings/SettingsToast';
@@ -224,6 +221,7 @@ function VersionManagementCard({
   listing,
   installed,
   versionRelation,
+  latestActionInHeader,
   busy,
   preparing,
   catalogUnavailable,
@@ -233,6 +231,7 @@ function VersionManagementCard({
   listing?: PluginMarketItem;
   installed?: StudioPluginSummary;
   versionRelation: PluginVersionRelation;
+  latestActionInHeader: boolean;
   busy: boolean;
   preparing: boolean;
   catalogUnavailable: boolean;
@@ -264,6 +263,7 @@ function VersionManagementCard({
   const sourceLabel = listing?.sourceName || (installed ? '本地安装' : '—');
   const hasMultipleVersions = availableVersions.length > 1;
 
+  const showVersionAction = !latestActionInHeader || activeSelected !== listing?.latestVersion;
   const selectedIsCurrent = Boolean(installed && activeSelected === installed.version);
   const selectedIsUpgrade = Boolean(installed && activeSelected && comparePluginVersions(activeSelected, installed.version) > 0);
   const versionButtonLabel = !installed
@@ -312,7 +312,7 @@ function VersionManagementCard({
         </div>
       </dl>
 
-      {listing && (hasMultipleVersions || installed) && (
+      {listing && (hasMultipleVersions || (installed && showVersionAction)) && (
         <div className="plugin-version-footer">
           {hasMultipleVersions && (
             <div className="plugin-version-picker">
@@ -333,16 +333,16 @@ function VersionManagementCard({
               />
             </div>
           )}
-          <button
+          {showVersionAction && <button
             type="button"
-            className="plugin-drawer-btn is-outline"
+            className="plugin-drawer-btn secondary-button"
             disabled={busy || catalogUnavailable}
             aria-busy={preparing || undefined}
             onClick={event => onInstall(listing, event.currentTarget, hasMultipleVersions ? activeSelected : listing.latestVersion)}
           >
             {preparing ? <LoadingIndicator /> : selectedIsUpgrade ? <ArrowUpCircle aria-hidden="true" /> : <RotateCcw aria-hidden="true" />}
             <span>{versionButtonLabel}</span>
-          </button>
+          </button>}
         </div>
       )}
     </section>
@@ -351,7 +351,7 @@ function VersionManagementCard({
 
 export function PluginDetail({
   item, installed, initialSection, busy, preparing, checkingUpdate = false, catalogUnavailable, openablePanelId,
-  onOpenApp, onClose, onOpenResource, onInstall, onCheckUpdate, onToggle, onUninstall,
+  onOpenApp, onOpenResource, onInstall, onCheckUpdate, onToggle, onUninstall,
 }: PluginCatalogEntry & {
   initialSection?: PluginSection;
   busy: boolean;
@@ -360,7 +360,6 @@ export function PluginDetail({
   catalogUnavailable: boolean;
   openablePanelId?: string;
   onOpenApp?: (panelId: string) => void;
-  onClose: () => void;
   onOpenResource?: OpenPluginResource;
   onInstall: (listing: PluginMarketItem, origin: HTMLButtonElement, version?: string) => void;
   onCheckUpdate?: (listing: PluginMarketItem, installed?: StudioPluginSummary) => void;
@@ -376,6 +375,7 @@ export function PluginDetail({
   const hasUpdate = Boolean(installed && listing && versionRelation === 'update');
   const description = item.description || listing?.summary || installed?.description;
   const cover = catalogCover(item);
+  const artwork = libraryArt.get(item.id);
   const provides = installed?.provides ?? item.provides;
 
   const openHomepage = () => {
@@ -386,6 +386,7 @@ export function PluginDetail({
   const menu: MenuAction[] = [];
   if (item.homepage) menu.push({ label: '打开项目主页', icon: Globe, run: openHomepage });
   const canOpen = installed?.enabled && openablePanelId && onOpenApp;
+  const updateInHeader = hasUpdate && installed?.enabled && !canOpen;
   if (installed && listing && onCheckUpdate && !hasUpdate && (canOpen || !installed.enabled)) {
     menu.push({
       label: checkingUpdate ? '检查中…' : '检查更新', icon: RefreshCw, disabled: checkingUpdate,
@@ -399,29 +400,29 @@ export function PluginDetail({
 
   function primaryAction() {
     if (!installed && listing) {
-      return <button type="button" className="plugin-drawer-btn is-primary" disabled={busy || catalogUnavailable}
+      return <button type="button" className="plugin-drawer-btn primary-button" disabled={busy || catalogUnavailable}
         aria-busy={preparing || undefined} onClick={event => onInstall(listing, event.currentTarget)}>
         {preparing ? <LoadingIndicator /> : <Download aria-hidden="true" />}安装
       </button>;
     }
     if (canOpen) {
-      return <button type="button" className="plugin-drawer-btn is-primary" disabled={busy} onClick={() => onOpenApp(openablePanelId)}>
+      return <button type="button" className="plugin-drawer-btn primary-button" disabled={busy} onClick={() => onOpenApp(openablePanelId)}>
         <ExternalLink aria-hidden="true" />打开应用
       </button>;
     }
     if (installed && !installed.enabled) {
-      return <button type="button" className="plugin-drawer-btn is-primary" disabled={busy} onClick={() => onToggle(installed)}>
+      return <button type="button" className="plugin-drawer-btn primary-button" disabled={busy} onClick={() => onToggle(installed)}>
         <Power aria-hidden="true" />启用插件
       </button>;
     }
-    if (installed && listing && hasUpdate) {
-      return <button type="button" className="plugin-drawer-btn is-primary" disabled={busy || catalogUnavailable}
+    if (listing && updateInHeader) {
+      return <button type="button" className="plugin-drawer-btn primary-button" disabled={busy || catalogUnavailable}
         aria-busy={preparing || undefined} onClick={event => onInstall(listing, event.currentTarget, listing.latestVersion)}>
         {preparing ? <LoadingIndicator /> : <ArrowUpCircle aria-hidden="true" />}更新
       </button>;
     }
     if (installed && listing && onCheckUpdate) {
-      return <button type="button" className="plugin-drawer-btn is-outline" disabled={busy || checkingUpdate}
+      return <button type="button" className="plugin-drawer-btn secondary-button" disabled={busy || checkingUpdate}
         aria-busy={checkingUpdate || undefined} onClick={() => onCheckUpdate(listing, installed)}>
         <RefreshCw className={checkingUpdate ? 'spin' : undefined} aria-hidden="true" />{checkingUpdate ? '检查中…' : '检查更新'}
       </button>;
@@ -432,21 +433,15 @@ export function PluginDetail({
   return (
     <section className="plugin-detail-page" aria-label={`插件 ${item.name}`}>
       <header className="plugin-detail-drawer-head">
-        <div className="plugin-drawer-topbar" data-panel-bar>
-          <span className="plugin-detail-icon">
-            <PackageIcon source={item.iconDataUrl || installed?.iconDataUrl} name={item.name} />
-          </span>
-          <h2 title={item.name}>{item.name}</h2>
-          {installed && <span className="plugin-detail-status" data-enabled={installed.enabled}>
-            {installed.enabled ? '已启用' : '已停用'}
-          </span>}
-          <DrawerTools />
-          <HintButton className="icon-button" hint="关闭" placement="below" aria-label="关闭插件详情" disabled={busy} onClick={onClose}>
-            <X />
-          </HintButton>
-        </div>
         <div className="plugin-drawer-toolbar">
-          <SettingsTabs tabs={sections} id={id} label="插件详情" value={section} onChange={setSection} />
+          <div className="plugin-drawer-identity">
+            {artwork ? <img className="plugin-detail-print" src={artwork} alt="" /> :
+              <span className="plugin-detail-icon"><PackageIcon source={item.iconDataUrl || installed?.iconDataUrl} name={item.name} /></span>}
+            <span className="plugin-detail-status">
+              <strong title={item.name}>{item.name}</strong>
+              <span>{installed ? installed.enabled ? '已启用' : '已停用' : '未安装'}</span>
+            </span>
+          </div>
           <div className="plugin-drawer-actions" role="group" aria-label="插件操作">
             {primaryAction()}
             {menu.length > 0 && <button type="button" className="icon-button" aria-label="更多插件操作" title="更多插件操作"
@@ -458,6 +453,7 @@ export function PluginDetail({
               onClose={() => setMenuAnchor(null)} />}
           </div>
         </div>
+        <SettingsTabs panel tabs={sections} id={id} label="插件详情" value={section} onChange={setSection} />
       </header>
       <div role="tabpanel" id={id + '-panel'} aria-labelledby={id + '-' + section} key={section}
         className="plugin-detail-drawer-body plugin-detail-content">
@@ -478,6 +474,7 @@ export function PluginDetail({
             </section>
           )}
           <VersionManagementCard item={item} listing={listing} installed={installed} versionRelation={versionRelation}
+            latestActionInHeader={!installed || Boolean(updateInHeader)}
             busy={busy} preparing={preparing} catalogUnavailable={catalogUnavailable} onInstall={onInstall} />
         </> : <PackageResources provides={provides} fallbackProvides={listing?.provides} onOpen={installed ? onOpenResource : undefined} />}
       </div>

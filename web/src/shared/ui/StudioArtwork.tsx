@@ -1,33 +1,31 @@
 import type { ReactNode } from 'react';
-import {
-  Activity, Archive, ArrowLeftRight, Bell, Blocks, Bot, CalendarClock, ChartNoAxesColumn, CirclePause,
-  Clock3, FileCode2, FileSearch, FolderOpen, GitBranch, Globe, HardDrive, Info, KeyRound, Keyboard,
-  LayoutTemplate, ListChecks, Mic, Monitor, MonitorSmartphone, Network, Package,
-  Palette, PanelsTopLeft, PenLine, Plug, QrCode, ScrollText, Server, Settings2, ShieldCheck, Smartphone,
-  SquareTerminal, Workflow, Wrench, type LucideIcon,
-} from 'lucide-react';
+import { Info } from 'lucide-react';
+import { studioIcons } from './studio-icons';
+import downloads from '../assets/files.webp';
+import archives from '../assets/settings/archives.webp';
+import models from '../assets/settings/models.webp';
+import requests from '../assets/settings/requests.webp';
+import search from '../assets/settings/search.webp';
+import secrets from '../assets/settings/secrets.webp';
+import usage from '../assets/settings/usage.webp';
 import '../styles/studio-artwork.css';
 
-// One semantic glyph per subject, shared by headings, first-use prompts and inline notices.
-const subjects = {
-  bots: Bot, templates: LayoutTemplate, plugins: Package, mcp: Plug, skills: FileCode2, extensions: Blocks,
-  schedule: CalendarClock, plans: ListChecks, runs: Clock3, hosts: Server, files: FolderOpen,
-  ports: ArrowLeftRight, jobs: SquareTerminal, pairing: QrCode, devices: MonitorSmartphone, relay: Network,
-  general: Settings2, appearance: Palette, notifications: Bell, shortcuts: Keyboard, speech: Mic,
-  models: Blocks, usage: ChartNoAxesColumn, 'request-events': Activity, agents: Bot, subagents: Workflow,
-  tools: Wrench, permissions: ShieldCheck, harness: ScrollText, secrets: KeyRound, terminal: SquareTerminal,
-  browser: Globe, 'desktop-control': Monitor, git: GitBranch, network: Network, archives: Archive,
-  storage: HardDrive, mobile: Smartphone, about: Info, search: FileSearch, paused: CirclePause,
-  activity: Activity, apps: PanelsTopLeft, scratchpad: PenLine,
-} satisfies Record<string, LucideIcon>;
+export type ArtworkSubject = keyof typeof studioIcons;
 
-export type ArtworkSubject = keyof typeof subjects;
+const illustrations: Partial<Record<ArtworkSubject, string>> = {
+  archives, downloads, history: requests, models, 'request-events': requests, search, secrets, usage,
+};
 
 export function StudioArtwork({ scene, size = 'small' }: {
   scene: ArtworkSubject;
   size?: 'glyph' | 'small' | 'large';
 }) {
-  const Icon = subjects[scene] ?? Info;
+  const image = illustrations[scene];
+  if (image && size !== 'glyph') {
+    return <img className="studio-artwork settings-illustration" data-size={size} data-scene={scene}
+      src={image} width={320} height={250} alt="" aria-hidden="true" draggable={false} />;
+  }
+  const Icon = studioIcons[scene] ?? Info;
   return <span className="studio-artwork" data-scene={scene} data-size={size} aria-hidden="true">
     {size !== 'glyph' && <svg viewBox="0 0 120 104" fill="none" className="studio-artwork-paper">
       <rect x="19" y="18" width="68" height="74" rx="12" transform="rotate(-12 53 55)" />

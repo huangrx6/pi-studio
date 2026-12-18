@@ -157,7 +157,7 @@ export function HarnessSettings({ cwd, initial, enabledTools, onUpdated, embedde
     open({ kind: 'create', source: { ...source, icon: null } });
   }
   return <div className={embedded ? 'harness-settings is-embedded' : 'settings-preference-page harness-settings'}>
-    {!embedded && <SettingsPageHeader title="提示词与运行" iconPosition="end" iconName="harness" meta="自定义内置引擎的系统提示词、附加指令与运行策略；其他 CLI 引擎可在「执行引擎」中按需绑定。" />}
+    {!embedded && <SettingsPageHeader title="提示词与运行" meta="用于内置引擎，其他引擎可单独绑定" />}
     <SettingsProfileLibrary title="配置方案" count={ready ? snapshot.profiles.length : 0} actions={<>
       <button type="button" className="settings-outline" disabled={loading || busy} onClick={() => void reload(true)}>
         <RotateCw aria-hidden="true" className={loading ? 'spin' : undefined} />刷新配置
@@ -247,12 +247,10 @@ export function HarnessSettings({ cwd, initial, enabledTools, onUpdated, embedde
                     <i key={section.id} className={profile.sections[section.id] !== false ? 'is-on' : ''} />
                   ))}
                 </span>
-                <div className="harness-deck-copy">
-                  <div className="harness-deck-head">
-                    <strong>{profile.name}</strong>
-                    {binding && <span className="harness-live-kicker"><i aria-hidden="true" />{binding}</span>}
-                  </div>
-                  <small>{profile.id}{guidanceCount > 0 ? ` · ${guidanceCount} 条工具说明` : ''}</small>
+                <div className="harness-deck-head">
+                  <strong title={profile.id}>{profile.name}</strong>
+                  {binding && <span className="harness-live-kicker"><i aria-hidden="true" />{binding}</span>}
+                  {guidanceCount > 0 && <small>{guidanceCount} 条工具说明</small>}
                 </div>
                 <span className="harness-deck-ratio">{enabled} / {snapshot.sections.length}</span>
               </button>;

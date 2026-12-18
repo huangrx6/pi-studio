@@ -82,7 +82,7 @@ export function preferenceLayout(root, selectors) {
     };
     const cards = [...page.querySelectorAll('.settings-preference-card')].map(card => card.getBoundingClientRect());
     return {
-      titleLeft: rect('h1').left, iconRight: rect('.settings-page-header-icon').right,
+      titleLeft: rect('h1').left, headerRight: rect('.settings-page-header').right,
       outerLeft: cards[0].left, outerRight: cards[0].right,
       innerLeft: rect(section).left, innerRight: rect(control).right,
       headerGap: cards[0].top - rect('.settings-page-header').bottom,

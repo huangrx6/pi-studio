@@ -109,7 +109,7 @@ test('download progress clamps finite values and never invents a percentage for 
   for (const [progress, expected] of [[-12, 0], [0, 0], [24.5, 24.5], [150, 100]]) {
     const html = render({ state: 'downloading', progress });
     assert.ok(html.includes(`aria-valuenow="${expected}"`));
-    assert.ok(html.includes(`style="width:${expected}%"`));
+    assert.ok(html.includes(`style="transform:scaleX(${expected / 100})"`));
   }
   for (const progress of [NaN, Infinity, undefined]) {
     const html = render({ state: 'downloading', progress, bytesPerSecond: Infinity, transferred: NaN });
@@ -214,4 +214,10 @@ test('deferring a restart keeps the update ready without starting installation',
   assert.equal(prompts, 1);
   assert.equal(calls, 0);
   assert.equal(h.button('立即重启并更新').props.disabled, false);
+});
+
+test('failed checks keep the reason readable beside the retry action', () => {
+  const html = render({ state: 'error', error: '无法连接更新服务' });
+  assert.match(html, /role="alert">无法连接更新服务/);
+  assert.match(html, /重新检查/);
 });

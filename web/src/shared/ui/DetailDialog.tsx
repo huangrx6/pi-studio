@@ -1,28 +1,33 @@
 import { useEffect, useId, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { SideDrawer, DrawerTools } from './SideDrawer';
+import { SideDrawer, type SideDrawerProps } from './SideDrawer';
 import { useModalDialog } from './useModalDialog';
 import '../styles/detail-dialog.css';
 
 /** Use the workspace panel for reference material and the native dialog for focused decisions. */
-type DetailProps = {
+type DetailProps = Pick<SideDrawerProps, 'title' | 'closeLabel' | 'icon' | 'heading' | 'layout'> & {
   side?: boolean;
   itemKey?: string;
   page?: boolean;
-  expandWidth?: 'reading' | 'wide';
-  children: ReactNode | ((close: () => void, tools?: ReactNode, expanded?: boolean) => ReactNode);
+  children: ReactNode | ((close: () => void, expanded?: boolean) => ReactNode);
   onClose: () => void;
   className?: string;
   label?: string;
   dismissable?: boolean;
+  onClosing?: () => void;
 };
 
 export function DetailDialog(props: DetailProps) {
-  const { side, className, label, children, onClose, dismissable, expandWidth } = props;
+  const { side, className, label, children, onClose, dismissable, title, closeLabel, icon, heading, layout } = props;
   if (!side) return <ModalDetail {...props} />;
-  return <SideDrawer customHeader itemKey={props.itemKey} expandWidth={expandWidth} label={label || '详情'} onClose={onClose} beforeClose={() => dismissable !== false}>
+  return <SideDrawer itemKey={props.itemKey} title={title} closeLabel={closeLabel} icon={icon} heading={heading}
+    layout={layout} closeDisabled={dismissable === false} label={label || '详情'} onClose={onClose} beforeClose={() => {
+      if (dismissable === false) return false;
+      props.onClosing?.();
+      return true;
+    }}>
     {({ requestClose, expanded }) => <div className={`detail-dialog ${className ?? ''}`}>
-      {typeof children === 'function' ? children(() => requestClose(), <DrawerTools />, expanded) : children}
+      {typeof children === 'function' ? children(() => requestClose(), expanded) : children}
     </div>}
   </SideDrawer>;
 }

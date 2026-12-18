@@ -78,13 +78,14 @@ const {
 const THEMES = new Set(['light', 'dark', 'system']);
 const DEFAULT_PALETTE = 'ocean';
 const PALETTES = new Set([DEFAULT_PALETTE, 'teal', 'jade', 'gold', 'amber', 'rose', 'berry', 'slate']);
-const RADIUS_STYLES = new Set(['square', 'compact', 'standard', 'soft']);
 const RADIUS_PRESETS = Object.freeze({
   square: Object.freeze({ tag: 0, control: 0, card: 0, panel: 0, round: 0 }),
   compact: Object.freeze({ tag: 2, control: 4, card: 6, panel: 8, round: 999 }),
   standard: Object.freeze({ tag: 3, control: 6, card: 10, panel: 12, round: 999 }),
   soft: Object.freeze({ tag: 4, control: 8, card: 12, panel: 16, round: 999 }),
+  rounded: Object.freeze({ tag: 5, control: 10, card: 16, panel: 20, round: 999 }),
 });
+const RADIUS_STYLES = new Set(Object.keys(RADIUS_PRESETS));
 const DEFAULT_RADIUS_STYLE = 'standard';
 const VISUAL_STYLES = new Set(['sculpture', 'pop3d']);
 const DEFAULT_VISUAL_STYLE = 'sculpture';

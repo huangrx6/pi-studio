@@ -1,4 +1,10 @@
 /* Unified soft-grouped form sections used across Capabilities and Settings dialogs. */
+:where(.studio-form-section, .settings-form-section, .model-pricing-inline-editor, .quota-editor-group) {
+  --field-bg: var(--field-group-bg);
+  --field-hover-bg: var(--field-group-hover-bg);
+  --field-focus-bg: var(--field-bg);
+}
+
 .studio-form-sections {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -13,7 +19,7 @@
   padding: var(--space-4) 18px;
   border: 1px solid var(--divider);
   border-radius: var(--radius-card);
-  background: var(--surface-subtle);
+  background: var(--surface-section);
 }
 .studio-form-section-head {
   display: flex;
@@ -44,7 +50,7 @@
   padding: var(--space-4) 18px;
   border: 1px solid var(--divider);
   border-radius: var(--radius-card);
-  background: var(--surface-subtle);
+  background: var(--surface-section);
 }
 .settings-form-section > h3,
 .settings-dialog .dialog-body :is(.settings-form-section, .studio-form-section) h3 {
@@ -90,20 +96,29 @@
   height: var(--control);
   border: 1px solid var(--border);
   border-radius: var(--radius-field);
-  background: var(--surface-raised);
+  background: var(--field-bg);
   color: var(--text);
   font-size: var(--text-label);
   font-weight: var(--weight-regular);
   transition: border-color var(--transition-fast), background-color var(--transition-fast);
 }
-.settings-dialog .dialog-body :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"], [type="hidden"]), select, .pi-select-trigger, .pi-time-trigger, .pi-date-trigger, .thread-model-trigger):hover:not(:disabled) {
-  border-color: var(--border-hover);
-  background: var(--surface-raised);
-}
-.settings-dialog .dialog-body :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"], [type="hidden"]), select, .pi-select-trigger, .pi-time-trigger, .pi-date-trigger, .thread-model-trigger):focus-visible {
-  border-color: var(--focus-color);
-  background: var(--surface-raised);
-  outline: none;
+.settings-dialog .dialog-body :is(
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"], [type="hidden"]),
+  textarea:not(.quota-sample-input), select, .pi-select-trigger, .pi-time-trigger, .pi-date-trigger, .thread-model-trigger
+) {
+  &:hover:not(:disabled, :focus-visible, .is-open) {
+    border-color: var(--border-hover);
+    background: var(--field-hover-bg);
+  }
+  &:is(:focus-visible, .is-open) {
+    border-color: var(--focus-color);
+    background: var(--field-focus-bg);
+    outline: none;
+  }
+  &:disabled {
+    border-color: var(--divider);
+    color: var(--disabled-text);
+  }
 }
 .settings-dialog .dialog-body .thread-model-trigger {
   display: flex;
@@ -136,35 +151,15 @@
   padding: 10px var(--space-3);
   border: 1px solid var(--border);
   border-radius: var(--radius-field);
-  background: var(--surface-raised);
+  background: var(--field-bg);
   color: var(--text);
   font-size: var(--text-label);
   font-weight: var(--weight-regular);
   line-height: var(--leading-body);
 }
-.settings-dialog .dialog-body textarea:not(:where(.quota-sample-input)):focus-visible {
-  border-color: var(--focus-color);
-  background: var(--surface-raised);
-  outline: none;
-}
-
 .settings-dialog .dialog-body :is(.settings-outline, .secondary-button, .settings-mini-button) {
-  box-sizing: border-box;
   min-height: var(--control-sm);
   height: auto;
-  padding: 0 var(--space-3);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-button);
-  background: var(--control-bg);
-  color: var(--text);
-  font-size: var(--text-label);
-  font-weight: var(--weight-medium);
-  line-height: 1;
-}
-.settings-dialog .dialog-body :is(.settings-outline, .secondary-button, .settings-mini-button):hover:not(:disabled) {
-  border-color: var(--border-hover);
-  background: var(--control-hover-bg);
-  color: var(--text);
 }
 
 .settings-dialog .dialog-body :is(.settings-field, label) > small {

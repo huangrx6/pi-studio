@@ -2,7 +2,6 @@ import {
   CheckCircle2,
   FileCode2,
   GitBranch,
-  LoaderCircle,
   RefreshCw,
   Sparkles,
   X,
@@ -17,7 +16,7 @@ import type {
   TeamThreadDiff,
 } from '../../types/team';
 import { DiffView, type NewDiffAnnotationPayload } from '../../shared/ui/DiffView';
-import { LoadingState } from '../../shared/ui/LoadingState';
+import { LoadingIndicator, LoadingState } from '../../shared/ui/LoadingState';
 import { useToast } from '../../shared/ui/Toast';
 import { errorText } from '../../shared/lib/error-text';
 import { AnnotationDraftBar } from '../../features/conversation/diff-and-trace/AnnotationDraftBar';
@@ -231,7 +230,7 @@ export function TeamThreadDiffView({
     return (
       <div className="t2-diff-empty">
         <p className="t2-inline-alert is-danger">{diff.inspectionError}</p>
-        <button type="button" className="t2-btn" onClick={() => void onRefreshDiff()}>
+        <button type="button" className="secondary-button t2-btn" onClick={() => void onRefreshDiff()}>
           <RefreshCw size={13} />
           <span>重新检查</span>
         </button>
@@ -249,7 +248,7 @@ export function TeamThreadDiffView({
             ? `分支 ${thread.branchName} 相对 ${thread.baseBranch || 'HEAD'} 尚未产生改动。`
             : '当前工作目录尚未检测到未提交或新增改动。'}
         </p>
-        <button type="button" className="t2-btn" onClick={() => void onRefreshDiff()}>
+        <button type="button" className="secondary-button t2-btn" onClick={() => void onRefreshDiff()}>
           <RefreshCw size={13} />
           <span>刷新变更</span>
         </button>
@@ -271,7 +270,7 @@ export function TeamThreadDiffView({
     <div className="t2-diff-shell">
       {reviewProgress?.active ? (
         <div className="t2-diff-review-banner is-running" role="status" aria-live="polite">
-          <LoaderCircle size={13} className="t2-spin" aria-hidden="true" />
+          <LoadingIndicator size={13} />
           <span className="t2-diff-review-title">
             AI 代码初审{reviewProgress.reviewerName ? ` · ${reviewProgress.reviewerName}` : ''}
           </span>

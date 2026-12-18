@@ -124,7 +124,7 @@ export function TeamOrchestrationSettings({
     const reviewers = bots.filter((b) => b.roleKind === 'reviewer');
     const others = bots.filter((b) => b.roleKind !== 'reviewer');
     return [
-      { value: '', label: '自动选择（优先用审查角色）' },
+      { value: '', label: '自动选择（审查员优先）' },
       ...reviewers.map((b) => ({ value: b.id, label: `${b.name}（审查员）` })),
       ...others.map((b) => ({ value: b.id, label: b.name })),
     ];
@@ -155,12 +155,9 @@ export function TeamOrchestrationSettings({
       <div className="agents-rig-stack">
         <section className="settings-preference-card agents-rig-bar" aria-label="多引擎协作状态">
           <div className="agents-rig-context">
-            <span className="agents-rig-kicker">
+            <span className="agents-rig-kicker" title={engineSummary}>
               <i aria-hidden="true" />
-              多引擎协作已就绪
-            </span>
-            <span className="agents-rig-note">
-              {installedEngines.length} 个引擎可用{engineSummary ? `（${engineSummary}）` : ''}
+              {installedEngines.length} 个引擎可用
             </span>
           </div>
           <div className="agents-rig-bar-actions">
@@ -189,8 +186,7 @@ export function TeamOrchestrationSettings({
               <Layers className="agents-row-icon" />
             </span>
             <div className="agents-row-copy">
-              <div className="agents-row-head"><h3>同时运行任务数</h3></div>
-              <p>同一时间最多并行跑几条画板任务，不影响前台单聊。</p>
+              <div className="agents-row-head"><h3 title="仅限制画板任务，不影响前台单聊。">同时运行任务数</h3></div>
             </div>
             <div className="agents-row-controls">
               <Select
@@ -207,8 +203,7 @@ export function TeamOrchestrationSettings({
               <Gauge className="agents-row-icon" />
             </span>
             <div className="agents-row-copy">
-              <div className="agents-row-head"><h3>总并发上限</h3></div>
-              <p>主任务与子任务合计的最高同时运行数，超出后自动排队。</p>
+              <div className="agents-row-head"><h3 title="主任务与子任务合计，超出上限后排队。">总并发上限</h3></div>
             </div>
             <div className="agents-row-controls">
               <Select
@@ -225,8 +220,7 @@ export function TeamOrchestrationSettings({
               <Repeat className="agents-row-icon" />
             </span>
             <div className="agents-row-copy">
-              <div className="agents-row-head"><h3>自动接力上限</h3></div>
-              <p>子任务完成后自动唤醒主任务继续的最多轮次，达到后等你确认。</p>
+              <div className="agents-row-head"><h3 title="子任务完成后自动唤醒主任务的次数，达到上限后等待确认。">自动接力上限</h3></div>
             </div>
             <div className="agents-row-controls">
               <Select
@@ -248,8 +242,7 @@ export function TeamOrchestrationSettings({
               <Sparkles className="agents-row-icon" />
             </span>
             <div className="agents-row-copy">
-              <div className="agents-row-head"><h3>画板图解模型</h3></div>
-              <p>每轮回答后自动画图解所用的模型；选「不额外生成图解」不消耗额外额度。</p>
+              <div className="agents-row-head"><h3 title="每轮回答后生成图解会消耗额外额度。">画板图解模型</h3></div>
             </div>
             <div className="agents-row-controls">
               <Select
@@ -267,8 +260,7 @@ export function TeamOrchestrationSettings({
               <GitBranch className="agents-row-icon" />
             </span>
             <div className="agents-row-copy">
-              <div className="agents-row-head"><h3>代码修改隔离方式</h3></div>
-              <p>新建任务时默认在独立分支副本中修改代码（不影响主分支），还是直接改当前目录。</p>
+              <div className="agents-row-head"><h3 title="使用独立分支副本或直接修改当前目录。">代码修改隔离方式</h3></div>
             </div>
             <div className="agents-row-controls">
               <Select
@@ -285,8 +277,7 @@ export function TeamOrchestrationSettings({
               <CheckCheck className="agents-row-icon" />
             </span>
             <div className="agents-row-copy">
-              <div className="agents-row-head"><h3>完成后自动代码审查</h3></div>
-              <p>任务产生代码改动后，自动让审阅角色检查差异并写入行级批注。</p>
+              <div className="agents-row-head"><h3 title="由审阅角色检查差异并写入行级批注。">完成后自动代码审查</h3></div>
             </div>
             <div className="agents-row-controls">
               <button
@@ -308,7 +299,6 @@ export function TeamOrchestrationSettings({
             </span>
             <div className="agents-row-copy">
               <div className="agents-row-head"><h3>默认审阅角色</h3></div>
-              <p>自动或手动触发代码审查时，默认指派的智能体角色。</p>
             </div>
             <div className="agents-row-controls">
               <Select
@@ -325,8 +315,7 @@ export function TeamOrchestrationSettings({
               <GitMerge className="agents-row-icon" />
             </span>
             <div className="agents-row-copy">
-              <div className="agents-row-head"><h3>合并后自动清理临时副本</h3></div>
-              <p>代码合并进目标分支后，自动清理临时副本目录和分支。</p>
+              <div className="agents-row-head"><h3>合并后自动清理临时副本和分支</h3></div>
             </div>
             <div className="agents-row-controls">
               <button
@@ -347,8 +336,7 @@ export function TeamOrchestrationSettings({
               <Moon className="agents-row-icon" />
             </span>
             <div className="agents-row-copy">
-              <div className="agents-row-head"><h3>空闲终端自动休眠</h3></div>
-              <p>长时间未查看任务终端时自动暂停后台进程以省资源，返回时自动恢复。</p>
+              <div className="agents-row-head"><h3 title="暂停后台进程，返回时恢复。">空闲终端自动休眠</h3></div>
             </div>
             <div className="agents-row-controls">
               <Select
@@ -369,8 +357,6 @@ export function TeamOrchestrationSettings({
       {!embedded && (
         <SettingsPageHeader
           title="多任务与协作"
-          iconName="subagents"
-          iconPosition="end"
           meta={
             <>
               统一配置多引擎协作、同时运行任务上限、自动接力与代码交付方式。引擎启停与检测请前往

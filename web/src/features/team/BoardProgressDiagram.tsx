@@ -1,3 +1,4 @@
+import { LoadingIndicator } from '../../shared/ui/LoadingState';
 import { useState } from 'react';
 import {
   Check,
@@ -5,7 +6,6 @@ import {
   Circle,
   CircleAlert,
   FileCode2,
-  LoaderCircle,
   Pause,
   Search,
   Terminal,
@@ -14,7 +14,7 @@ import { progressSteps, summarizeBoardTools, type ProgressTodo } from './board-p
 import type { ReadingToolActivity } from './board-reading';
 import './styles/board-progress.css';
 
-const statusIcons = { done: Check, running: LoaderCircle, idle: Circle, failed: CircleAlert, stopped: Pause };
+const statusIcons = { done: Check, running: LoadingIndicator, idle: Circle, failed: CircleAlert, stopped: Pause };
 const statusLabels = { done: '已完成', running: '进行中', idle: '待处理', failed: '失败', stopped: '已停止' };
 
 export function BoardProgressDiagram({ todos, tools, live, activity, activityFile }: {
@@ -63,7 +63,7 @@ export function BoardProgressDiagram({ todos, tools, live, activity, activityFil
 
   const canExpand = hasTasks || hasTools;
   const HeaderIcon = live
-    ? LoaderCircle
+    ? LoadingIndicator
     : tone === 'stopped'
       ? Pause
       : tone === 'issue'
@@ -80,7 +80,7 @@ export function BoardProgressDiagram({ todos, tools, live, activity, activityFil
     >
       <div className="progress-root">
         <span className="progress-symbol" aria-hidden="true">
-          <HeaderIcon size={14} className={live ? 'progress-spin' : undefined} />
+          <HeaderIcon size={14} />
         </span>
         <div className="progress-heading" title={[primaryTitle, subtitle].filter(Boolean).join(' · ')}>
           <span className="progress-title">{primaryTitle}</span>
@@ -120,7 +120,7 @@ export function BoardProgressDiagram({ todos, tools, live, activity, activityFil
                 const StatusIcon = statusIcons[step.state];
                 return (
                   <li key={step.key} data-state={step.state}>
-                    <StatusIcon size={13} className={step.state === 'running' ? 'progress-spin' : undefined} aria-hidden="true" />
+                    <StatusIcon size={13} aria-hidden="true" />
                     <span className="progress-task-label">{step.label}</span>
                     <span className="progress-task-state">{statusLabels[step.state]}</span>
                   </li>

@@ -1,3 +1,4 @@
+import { TitleHints } from './shared/ui/TitleHints';
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { AppErrorBoundary } from './shared/ui/AppErrorBoundary';
@@ -16,7 +17,7 @@ async function start() {
     const [{ App }] = await Promise.all([import('./App'), window.piApi.waitForStartup?.()]);
     ReactDOM.createRoot(document.getElementById('root')!).render(<React.StrictMode>
       <AppErrorBoundary surface="main">
-        <ToastProvider><App /></ToastProvider>
+        <ToastProvider><App /><TitleHints /></ToastProvider>
       </AppErrorBoundary>
     </React.StrictMode>);
   } catch (error) {

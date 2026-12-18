@@ -1,3 +1,4 @@
+import { studioIcons } from '../../web/src/shared/ui/studio-icons.ts';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
@@ -25,9 +26,7 @@ function loadConfig() {
       if (id.endsWith('.png') || id.endsWith('.css')) return 'data:image/png;base64,';
       if (id === 'react/jsx-runtime' || id === 'react/jsx-dev-runtime') return require(id);
       if (id === 'react') return require('react');
-      if (id === 'lucide-react' || id === '../../features/git/git-icons') {
-        return new Proxy({}, { get: () => () => null });
-      }
+      if (id === '../../shared/ui/studio-icons') return { studioIcons };
       return require(id);
     },
   };
@@ -37,6 +36,13 @@ function loadConfig() {
 }
 
 const mod = loadConfig();
+
+test('settings and capability links share their icons with page headers and empty states', () => {
+  for (const { id, icon } of [...mod.settingsPages, ...mod.pluginMenu, ...mod.mobileMenu]) {
+    assert.ok(icon, id);
+    assert.equal(icon, studioIcons[id], id);
+  }
+});
 
 test('settingsPages organize capabilities cleanly and move plugins ecosystem to permanent sidebar hub', () => {
   const ids = mod.settingsPages.map((page) => page.id);

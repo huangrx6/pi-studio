@@ -1,3 +1,4 @@
+import { changeStudioPage } from '../../shared/lib/studio-transition';
 import { PageLoading } from '../../shared/ui/PageLoading';
 import { lazy, memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { BookOpen, Plus, RotateCw } from 'lucide-react';
@@ -262,7 +263,10 @@ function PluginHubCanvasComponent({
                 {status.label}
               </span>
             )}
-            actions={actions}
+            actions={section === 'skills' || section === 'extensions' ? <>
+              <div className="library-tools" ref={setPluginToolbar} />
+              {actions}
+            </> : actions}
             actionsRef={section === 'plugins' ? setPluginToolbar : undefined}
           >
             {settingsError && <SettingsToast tone="error" message={settingsError}>
@@ -338,7 +342,7 @@ function PluginHubCanvasComponent({
                       recoveryPending={resourcePendingRef.current.mcp}
                       refreshBusy={mcpRefreshBusy}
                       onAdd={() => void controller.openEditor('mcp')}
-                      onOpen={openMcpDetail}
+                      onOpen={server => void changeStudioPage('panel', () => openMcpDetail(server))}
                       onEdit={(name) => void controller.openEditor('mcp', name)}
                       onToggle={(name, enabled) => void controller.toggleMcp(name, enabled)}
                       onDelete={(name) => void controller.deleteMcp(name)}
@@ -348,6 +352,7 @@ function PluginHubCanvasComponent({
                   {section === 'skills' && (
                     <div className="settings-sections">
                       <InstalledSkills
+                        toolsHost={pluginToolbar}
                         skills={data.skills}
                         errors={data.skillErrors}
                         paths={{
@@ -360,7 +365,7 @@ function PluginHubCanvasComponent({
                         busy={resourceWriteBusy || resourcePendingRef.current.skills}
                         refreshing={skillRefreshBusy}
                         onRefresh={() => void controller.refreshSavedSkillConfiguration()}
-                        onOpen={openSkillDetail}
+                        onOpen={skill => void changeStudioPage('panel', () => openSkillDetail(skill))}
                         onTrust={(skill) => toggleSkillTrust(skill, true)}
                         onDelete={(skill) => deleteSkill(skill)}
                       />
@@ -402,11 +407,12 @@ function PluginHubCanvasComponent({
                   {section === 'extensions' && (
                     <div className="settings-sections extensions-settings">
                       <InstalledExtensionsSection
+                        toolsHost={pluginToolbar}
                         items={data.extensions}
                         errors={data.extensionErrors}
                         displayOrder={extensionOrder}
                         publisherSettings={<PublisherTrustSettings />}
-                        onOpenDetail={setExtensionDetail}
+                        onOpenDetail={item => void changeStudioPage('panel', () => setExtensionDetail(item))}
                         onBrowsePlugins={() => onSectionChange('plugins')}
                       />
                     </div>

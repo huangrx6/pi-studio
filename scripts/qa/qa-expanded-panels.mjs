@@ -1,5 +1,6 @@
 /** Exercise actual drawer layouts in Chromium, with desktop data isolated in the fixture. */
 import assert from 'node:assert/strict';
+import { checkPanelEdges, columnInset } from './fixtures/panel-edges.mjs';
 import { mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -37,9 +38,9 @@ try {
   await page.goto(server.resolvedUrls.local[0], { timeout: 60000, waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => window.examples, {}, { timeout: 60000 });
   const pageBodies = {
-    inspector: '.t2-inspector-scroll', mixed: '.t2-inspector-scroll', changes: '.t2-inspector-scroll',
+    commit: '.git-commit-diff-body', inspector: '.t2-inspector-scroll', mixed: '.t2-inspector-scroll', changes: '.t2-inspector-scroll',
     decisions: '.needs-you-body', plan: '.pdd-body', report: '.plan-run-drawer-body',
-    requests: '[data-panel-workspace]', remotes: '.remote-ide-split', request: '.req-detail-scroll', host: '.remote-drawer-body',
+    threadCalls: '.req-thread-list-scroll', requests: '[data-panel-workspace]', remotes: '.remote-ide-split', request: '.req-detail-scroll', host: '.remote-drawer-body',
     preset: '.t2-drawer-body', template: '.t2-drawer-body', sources: '.web-sources-list',
     context: '.board-context-tools', skills: '.skill-source-panel fieldset', skill: '.skill-detail-hero',
     quota: '.quota-detail-body', update: '.update-body', plugin: '.plugin-detail-drawer-body',
@@ -57,14 +58,31 @@ try {
     await page.screenshot({ path: path.join(output, name + '.png'), animations: 'disabled' });
   };
   const button = name => drawer.getByRole('button', { name, exact: true });
+  // A wide split and an expanded page must use the same inner column.
+  async function checkDetailColumn(name) {
+    const bounds = await drawer.evaluate((panel, selector) => {
+      const layout = panel.dataset.layout;
+      if (layout === 'workspace') return null;
+      const node = panel.querySelector(selector);
+      const css = getComputedStyle(node);
+      const box = node.getBoundingClientRect();
+      const start = panel.getBoundingClientRect().left + panel.clientLeft;
+      return { layout, width: panel.clientWidth,
+        left: box.left - start + parseFloat(css.paddingLeft),
+        right: start + panel.clientWidth - box.right + parseFloat(css.paddingRight) };
+    }, pageBodies[name] || '.detail-body');
+    if (!bounds) return;
+    const inset = columnInset(bounds.width, bounds.layout);
+    assert.ok([bounds.left, bounds.right].every(n => Math.abs(n - inset) < 1.1), name + ' column ' + JSON.stringify(bounds));
+  }
   async function checkPage(name, width, zoom, fullscreen) {
     const bounds = await drawer.evaluate((panel, target) => {
-      const header = panel.querySelector('.studio-panel-heading, .detail-header, [data-panel-bar]');
+      const header = panel.querySelector('.studio-panel-heading');
       const content = panel.querySelector(target);
-      const start = header.firstElementChild.getBoundingClientRect().left;
-      const end = panel.clientWidth - header.lastElementChild.getBoundingClientRect().right;
-      const left = content && content.getBoundingClientRect().left + parseFloat(getComputedStyle(content).paddingLeft);
-      const right = content && panel.clientWidth - content.getBoundingClientRect().right + parseFloat(getComputedStyle(content).paddingRight);
+      const start = header.firstElementChild.getBoundingClientRect().left - panel.getBoundingClientRect().left;
+      const end = panel.getBoundingClientRect().right - header.lastElementChild.getBoundingClientRect().right;
+      const left = content && content.getBoundingClientRect().left - panel.getBoundingClientRect().left + parseFloat(getComputedStyle(content).paddingLeft);
+      const right = content && panel.getBoundingClientRect().right - content.getBoundingClientRect().right + parseFloat(getComputedStyle(content).paddingRight);
       return {
         start, end, left, right, top: header.getBoundingClientRect().top,
         overflow: [panel, ...panel.querySelectorAll('*')].filter(el =>
@@ -73,10 +91,11 @@ try {
       };
     }, pageBodies[name] || '.detail-body');
     await checkPaths(name, width);
+    if (zoom === 1) await checkDetailColumn(name);
     const context = name + ' at ' + width + (fullscreen ? ' fullscreen' : ' windowed');
-    assert.ok(bounds.left !== null && Math.abs(bounds.start - bounds.left) <= 1 && Math.abs(bounds.end - bounds.right) <= 1,
-      context + ' header/body edges: ' + JSON.stringify(bounds));
-    if (!fullscreen) assert.ok(bounds.top >= 44 / zoom || bounds.start >= 78 / zoom, context + ' overlaps native controls');
+    assert.ok(bounds.left !== null && bounds.left >= 0 && bounds.right >= 0, context + ' body in bounds: ' + JSON.stringify(bounds));
+    assert.ok(Math.abs(bounds.top - (await drawer.boundingBox()).y) <= 1.1, context + ' fixed title');
+    assert.equal(await drawer.locator('.studio-panel-heading').count(), 1);
     assert.deepEqual(bounds.overflow, [], context + ' horizontal overflow');
   }
   async function checkPaths(name, width) {
@@ -100,6 +119,7 @@ try {
   }
   const examples = await page.evaluate(() => window.examples);
   for (const name of examples) {
+    if (process.env.PANELS && !process.env.PANELS.split(',').includes(name)) continue;
     try {
       await page.setViewportSize({ width: 1440, height: 900 });
       await page.evaluate(name => {
@@ -138,18 +158,84 @@ try {
       }
       if (name === 'tool') await page.locator('.agent-tool-group-trigger').first().click();
       if (triggers[name]) await page.locator(triggers[name]).first().evaluate(node => node.click());
-      if (name !== 'remotes') {
+      {
         await button('放大面板').waitFor();
         const frame = page.locator('.studio-panel-frame');
-        for (const width of process.env.PAGE_ONLY ? [] : [420, 320, 480, 560]) {
+        assert.equal(await frame.getAttribute('data-mode'), 'split');
+        await checkPanelEdges(drawer, false);
+        if (name === 'threadCalls') {
+          await drawer.locator('.req-event-row').nth(1).click();
+          await drawer.locator('.req-metrics-grid').waitFor();
+          await button('返回本次线程调用列表').click();
+          assert.equal(await drawer.locator('.req-event-row').count(), 2);
+          assert.equal(await drawer.locator('.duration-chart').count(), 0);
+        }
+        if (name === 'request') {
+          const grip = page.getByRole('separator', { name: '调整详情宽度' });
+          const resize = async width => {
+            await page.setViewportSize({width, height: 900});
+            await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+          };
+          const defaultWidth = (await drawer.boundingBox()).width;
+          await grip.press('ArrowLeft');
+          assert.equal((await drawer.boundingBox()).width, defaultWidth + 24);
+          await resize(1000);
+          await grip.dblclick();
+          await grip.press('ArrowRight');
+          assert.equal((await drawer.boundingBox()).width, 434);
+          await resize(942);
+          assert.equal((await drawer.boundingBox()).width, 434);
+          await resize(820);
+          assert.equal((await drawer.boundingBox()).width, 426);
+          await resize(350);
+          const workspace = await page.locator('.spatial-workspace').boundingBox();
+          assert.equal((await drawer.boundingBox()).width, workspace.width);
+          assert.equal(await grip.count(), 0);
+          await frame.locator('.studio-panel-tab.is-source').click();
+          assert.equal(await frame.getAttribute('data-mode'), 'source');
+          await frame.locator('.studio-panel-tab:not(.is-source)').click();
+          assert.equal(await frame.getAttribute('data-mode'), 'detail');
+          await resize(1440);
+          assert.equal((await drawer.boundingBox()).width, 434);
+          await grip.dblclick();
+          assert.equal((await drawer.boundingBox()).width, defaultWidth);
+          await grip.press('ArrowRight');
+          await grip.press('Enter');
+          assert.equal((await drawer.boundingBox()).width, defaultWidth);
+          const cache = drawer.locator('button[data-part="cacheRead"]');
+          await cache.focus();
+          assert.match(await drawer.locator('.token-wheel').innerText(), /68.18%/);
+          await cache.click();
+          await page.mouse.move(0, 0);
+          assert.equal(await cache.getAttribute('aria-pressed'), 'true');
+          await cache.click();
+          await button('放大面板').focus();
+          assert.equal(await drawer.locator('.response-track').count(), 1);
+        }
+        if (name === 'plan') {
+          await drawer.getByRole('tab', { name: /运行记录/ }).click();
+          assert.equal(await drawer.locator('.duration-column').count(), 12);
+          await drawer.locator('.duration-column').first().hover();
+          await drawer.screenshot({ path: path.join(output, 'plan-history.png') });
+          await drawer.getByRole('tab', { name: '概览' }).click();
+        }
+        const savedWidth = await frame.evaluate(el => el.style.getPropertyValue('--panel-width'));
+        for (const width of process.env.PAGE_ONLY ? [] : [420, 340, 480, 560]) {
           await frame.evaluate((el, width) => {
             document.documentElement.dataset.theme = width === 480 ? 'dark' : 'light';
-            el.style.width = width + 'px';
+            el.style.setProperty('--panel-width', width + 'px');
           }, width);
           await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
           assert.ok(Math.abs((await drawer.boundingBox()).width - width) < 2, name + ' drawer width ' + width);
-          if (width !== 560) await drawer.screenshot({ path: path.join(output, name + '-' + width + '.png'), animations: 'disabled' });
-          if (name === 'report') await drawer.locator('.plan-artifact-chip').first().click({ trial: true, timeout: 2000 });
+          await checkDetailColumn(name);
+          if (width < 560) await drawer.screenshot({ path: path.join(output, name + '-' + width + '.png'), animations: 'disabled' });
+          if (name === 'report') {
+            await drawer.locator('.plan-artifact-chip').first().click({ trial: true, timeout: 2000 });
+            assert.ok(await drawer.locator('.plan-run-report-body').evaluate(body => {
+              const rect = body.getBoundingClientRect();
+              return body.contains(document.elementFromPoint(rect.x + 4, rect.y + 30));
+            }), 'report content should sit above the source list');
+          }
           const problems = await drawer.evaluate(panel => {
             const bounds = panel.getBoundingClientRect();
             return [...panel.querySelectorAll('*')].filter(el => {
@@ -177,20 +263,29 @@ try {
           }
           if (name === 'report') {
             const toggle = drawer.locator('.plan-run-snapshot > .pi-accordion-trigger');
-            await toggle.click();
+            assert.ok(await drawer.locator('.plan-run-snapshot').evaluate(el => el.open));
             await drawer.locator('.plan-run-snapshot .studio-path').first().waitFor();
             await checkPaths(name, width);
+            await toggle.click();
             await toggle.click();
             await drawer.locator('.plan-run-drawer-body').evaluate(el => { el.scrollTop = 0; });
           }
         }
-        await frame.evaluate(el => el.style.removeProperty('width'));
+        await frame.evaluate((el, width) => el.style.setProperty('--panel-width', width), savedWidth);
+        if (name !== 'tool') {
+          // Use actual ResizeObserver updates for the wide split. A modal owner has its own bounds.
+          await page.setViewportSize({ width: 2400, height: 900 });
+          await page.waitForFunction(() => document.querySelector('.pi-side-drawer').clientWidth > 1050);
+          await checkDetailColumn(name);
+          await page.setViewportSize({ width: 1440, height: 900 });
+          await page.waitForFunction(() => document.querySelector('.pi-side-drawer').clientWidth < 700);
+        }
         if (process.env.DRAWER_ONLY) continue;
         await button('放大面板').click();
-        await button('还原面板').waitFor();
+        await button('退出全屏视图').waitFor();
       }
       if (process.env.DRAWER_ONLY) continue;
-      await drawer.locator('[data-panel-bar], .studio-panel-heading, .detail-header').first().waitFor();
+      await drawer.locator('.studio-panel-heading').first().waitFor();
       assert.doesNotMatch(await drawer.innerText(), /\[object Object\]/);
       for (const width of [1440, 1920, 980, 760]) {
         await page.setViewportSize({ width, height: width === 760 ? 630 : width === 1920 ? 1080 : 900 });
@@ -200,22 +295,8 @@ try {
           document.documentElement.style.setProperty('--window-zoom', String(zoom));
         }, zoom);
         const pageBounds = await drawer.boundingBox();
-        const height = page.viewportSize().height;
-        const tier = await drawer.evaluate(panel => panel.closest('.studio-panel-frame')?.dataset.expandWidth);
-        if (name === 'remotes') {
-          assert.equal(pageBounds.height, height);
-          assert.equal(pageBounds.width, width);
-        } else {
-          assert.ok(tier === 'reading' || tier === 'wide', name + ' expanded tier');
-          const wide = tier === 'wide';
-          const maxHeight = wide ? Math.min(740, height * .82) : Math.min(640, height * .78);
-          const minHeight = wide ? maxHeight : Math.min(460, height * .62);
-          const expectedWidth = wide ? Math.min(1180, width * .90) : Math.min(880, width * .88);
-          assert.ok(Math.abs(pageBounds.width - expectedWidth) < 1, name + ' expanded width');
-          assert.ok(pageBounds.height >= minHeight - 1 && pageBounds.height <= maxHeight + 1, name + ' expanded height');
-          assert.ok(Math.abs(pageBounds.x * 2 + pageBounds.width - width) < 2, name + ' horizontal center');
-          assert.ok(Math.abs(pageBounds.y * 2 + pageBounds.height - height) < 2, name + ' vertical center');
-        }
+        await checkPanelEdges(drawer, true);
+        assert.equal(await page.locator('dialog:modal').count(), name === 'tool' ? 1 : 0);
         if (width !== 980) await shot(name + (width === 760 ? '-compact' : width === 1920 ? '-wide' : ''));
         if (name === 'changes' || name === 'mixed') {
           const files = drawer.locator('.t2-insp-files');
@@ -244,7 +325,10 @@ try {
         if (name === 'inspector' || name === 'mixed') {
           const main = await drawer.locator('.t2-bb-list').boundingBox();
           const files = await drawer.locator('.t2-insp-files').boundingBox();
-          if (pageBounds.width >= 900) assert.ok(main.width < 840 && files.width < 800);
+          if (pageBounds.width >= 900) {
+            assert.ok(Math.abs(main.width - files.width) < 1 && Math.max(main.width, files.width) <= 860,
+              'two equal reading columns at ' + pageBounds.width);
+          }
           else assert.ok([main, files].every(box => box.x >= pageBounds.x && box.x + box.width <= pageBounds.x + pageBounds.width));
           assert.ok(pageBounds.width >= 900 ? main.x + main.width < files.x : main.y + main.height < files.y);
         }
@@ -252,9 +336,21 @@ try {
           const [timing, costs] = await drawer.locator('.req-detail-section').evaluateAll(
             cards => cards.map(node => node.getBoundingClientRect().top));
           const detailWidth = await drawer.locator('.req-detail-body').evaluate(el => el.clientWidth);
-          assert.equal(timing === costs, detailWidth >= 930);
+          assert.equal(timing === costs, detailWidth >= 820);
         }
         await checkPage(name, width, zoom, false);
+        if (name === 'request' && width === 980) {
+          await page.setViewportSize({ width, height: 360 });
+          const tabs = drawer.locator('.req-detail-tools');
+          const fixed = await tabs.boundingBox();
+          const scroll = drawer.locator('.req-detail-scroll');
+          await scroll.evaluate(el => el.scrollTo({ top: 96, behavior: 'instant' }));
+          assert.ok(await scroll.evaluate(el => el.scrollTop > 44));
+          assert.deepEqual(await tabs.boundingBox(), fixed);
+          assert.ok((await drawer.locator('.req-metrics-grid').boundingBox()).y < fixed.y);
+          await shot('request-scroll');
+          await scroll.evaluate(el => el.scrollTo({ top: 0, behavior: 'instant' }));
+        }
         if (width === 1920 || width === 760) {
           await page.evaluate(() => { document.documentElement.dataset.windowFullscreen = 'true'; });
           await checkPage(name, width, zoom, true);
@@ -262,15 +358,16 @@ try {
           if (width !== 760) await page.evaluate(() => { document.documentElement.dataset.windowFullscreen = 'false'; });
         }
       }
-      assert.ok(await drawer.locator('.studio-panel-heading, .detail-header, [data-panel-bar]').first()
+      assert.ok(await drawer.locator('.studio-panel-heading').first()
         .evaluate(el => parseFloat(getComputedStyle(el).paddingLeft) < 50), name + ' fullscreen inset');
-      if (name !== 'remotes') {
+      {
         if (name === 'inspector') {
           await drawer.locator('.t2-bb-data-toggle').first().click();
           await drawer.locator('[title="人工修改黑板 JSON"]').nth(1).click();
           await drawer.locator('.t2-bb-json-input').fill('{"draft": true}');
         }
-        await button('还原面板').click();
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await button('退出全屏视图').click();
         await button('放大面板').waitFor();
         assert.ok((await drawer.boundingBox()).width < 700);
         if (name === 'changes') {

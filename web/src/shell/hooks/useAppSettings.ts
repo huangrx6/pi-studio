@@ -1,4 +1,4 @@
-import { changeStudioPage } from '../spatial/pageTransition';
+import { cancelStudioPageTransition, changeStudioPage } from '../../shared/lib/studio-transition';
 import type { ProviderEditorDraft as ProviderDraft } from '../../features/models/ProviderEditorFields';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { useActionConfirmation } from '../../shared/ui/ConfirmDialog';
@@ -296,13 +296,13 @@ export function useAppSettingsController(deps: AppSettingsDependencies) {
     const sameAgentSection = !destination.agentSection || destination.agentSection === agentSection;
     const sameRolesSection = !destination.rolesSection || destination.rolesSection === agentRolesSection;
     const sameProfileSection = !destination.profileSection || destination.profileSection === agentProfileSection;
-    if (sameTab && sameAgentSection && sameRolesSection && sameProfileSection && !destination.anchor) return;
+    if (sameTab && sameAgentSection && sameRolesSection && sameProfileSection && !destination.anchor) return cancelStudioPageTransition();
     if (!sameTab && !await canLeaveSettings()) return;
     const select = () => {
       applySettingsDestination(tab);
       if (!sameTab) resetTransientSettingsUi();
     };
-    if (settingsOpen && !sameTab) await changeStudioPage('settings', select);
+    if (settingsOpen && (!sameTab || !sameAgentSection || !sameRolesSection || !sameProfileSection)) await changeStudioPage('settings', select);
     else select();
   }
 
@@ -326,8 +326,7 @@ export function useAppSettingsController(deps: AppSettingsDependencies) {
       setSettingsOpen(false);
       navigate?.();
     };
-    if (navigate) await changeStudioPage(transition, close);
-    else close();
+    await changeStudioPage(transition, close);
     return true;
   }
 
@@ -340,70 +339,81 @@ export function useAppSettingsController(deps: AppSettingsDependencies) {
       await selectPluginSection(destination.pluginSection ?? 'plugins');
       return;
     }
-    if (tab) {
-      const destination = resolveSettingsDestination(tab);
-      const leavingPage = settingsOpen && destination.tab !== settingsTab;
-      if (leavingPage && !await canLeaveSettings()) return;
-      if (!settingsOpen) settingsReturnFocusRef.current = document.activeElement as HTMLElement;
-      applySettingsDestination(tab, focusOverride);
-      if (leavingPage) resetTransientSettingsUi();
-    } else if (!settingsOpen) {
-      settingsReturnFocusRef.current = document.activeElement as HTMLElement;
-      setSettingsTab('general');
-      setSettingsFocus(null);
-      resetTransientSettingsUi();
-    }
-    setSettingsOpen(true);
-    await refreshSettingsSnapshot();
+    const leavingPage = settingsOpen && tab && resolveSettingsDestination(tab).tab !== settingsTab;
+    if (leavingPage && !await canLeaveSettings()) return;
+    if (!settingsOpen) settingsReturnFocusRef.current = document.activeElement as HTMLElement;
+    let refresh: Promise<void> | undefined;
+    const open = () => {
+      if (tab) {
+        applySettingsDestination(tab, focusOverride);
+        if (leavingPage) resetTransientSettingsUi();
+      } else if (!settingsOpen) {
+        setSettingsTab('general');
+        setSettingsFocus(null);
+        resetTransientSettingsUi();
+      }
+      setSettingsOpen(true);
+      refresh = refreshSettingsSnapshot();
+    };
+    if (!settingsOpen || leavingPage) await changeStudioPage(settingsOpen ? 'settings' : 'workspace', open);
+    else open();
+    await refresh;
   }
 
   // __SETTINGS_ACTIONS_CONTINUE__
 
   async function selectPluginSection(section: PluginWorkspaceSection) {
-    if (settingsOpen) {
-      if (!await canLeaveSettings()) return;
-      settingsReturnFocusRef.current = null;
-      setSettingsFocus(null);
-      setSettingsTab('general');
-      setAgentSection('engines');
-      setAgentRolesSection('bots');
-      setAgentProfileSection('tools');
-      resetTransientSettingsUi();
-      setSettingsOpen(false);
-    }
-    setPluginSection(section);
-    onOpenPluginHub?.(section);
+    if (settingsOpen && !await canLeaveSettings()) return;
+    await changeStudioPage(settingsOpen ? 'workspace' : 'capabilities', () => {
+      if (settingsOpen) {
+        settingsReturnFocusRef.current = null;
+        setSettingsFocus(null);
+        setSettingsTab('general');
+        setAgentSection('engines');
+        setAgentRolesSection('bots');
+        setAgentProfileSection('tools');
+        resetTransientSettingsUi();
+        setSettingsOpen(false);
+      }
+      setPluginSection(section);
+      onOpenPluginHub?.(section);
+    });
   }
 
   async function selectAgentSection(section: AgentConfigSection) {
     if (section === agentSection && settingsTab === 'agents') return;
     const leavingPage = settingsTab !== 'agents';
     if (leavingPage && !await canLeaveSettings()) return;
-    setSettingsTab('agents');
-    setSettingsFocus(null);
-    setAgentSection(section);
-    if (leavingPage) resetTransientSettingsUi();
+    await changeStudioPage('settings', () => {
+      setSettingsTab('agents');
+      setSettingsFocus(null);
+      setAgentSection(section);
+      if (leavingPage) resetTransientSettingsUi();
+    });
   }
 
   async function selectAgentRolesSection(section: AgentRolesSection) {
     if (section === agentRolesSection && settingsTab === 'agent-roles') return;
     const leavingPage = settingsTab !== 'agent-roles';
     if (leavingPage && !await canLeaveSettings()) return;
-    setSettingsTab('agent-roles');
-    setSettingsFocus(null);
-    setAgentRolesSection(section);
-    if (leavingPage) resetTransientSettingsUi();
+    await changeStudioPage('settings', () => {
+      setSettingsTab('agent-roles');
+      setSettingsFocus(null);
+      setAgentRolesSection(section);
+      if (leavingPage) resetTransientSettingsUi();
+    });
   }
 
   async function selectAgentProfileSection(section: AgentProfilesSection) {
     if (section === agentProfileSection && settingsTab === 'agent-profiles') return;
     const leavingPage = settingsTab !== 'agent-profiles';
-    if (leavingPage && !await canLeaveSettings()) return;
-    if (!leavingPage && !await canLeaveSettings()) return;
-    setSettingsTab('agent-profiles');
-    setSettingsFocus(null);
-    setAgentProfileSection(section);
-    if (leavingPage) resetTransientSettingsUi();
+    if (!await canLeaveSettings()) return;
+    await changeStudioPage('settings', () => {
+      setSettingsTab('agent-profiles');
+      setSettingsFocus(null);
+      setAgentProfileSection(section);
+      if (leavingPage) resetTransientSettingsUi();
+    });
   }
 
   const modelActions = useModelResourceActions(deps, coord);

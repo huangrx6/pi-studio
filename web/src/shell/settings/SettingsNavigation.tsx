@@ -1,8 +1,6 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useId, useRef } from 'react';
 import type { LucideIcon } from 'lucide-react';
-import { Search, X } from 'lucide-react';
 import { isComposingKey, menuFocusIndex } from '../../shared/lib/keyboard-navigation';
-import { isTextEntry, matchesShortcut } from '../../shared/lib/shortcuts';
 import '../styles/settings-navigation.css';
 
 /** A settings page entry used by the shared settings shell. */
@@ -12,20 +10,15 @@ export type SettingsNavigationPage = {
   icon: LucideIcon;
   /** Optional group label. Ungrouped entries stay in their original order. */
   group?: string;
-  /** Search aliases supplied by the page registry, without rendering extra copy. */
+  /** Optional keywords supplied by the page registry. */
   keywords?: readonly string[];
 };
 
 export type SettingsNavigationProps = {
   pages: readonly SettingsNavigationPage[];
-  searchPages?: readonly SettingsNavigationPage[];
   activeId: string;
-  searchActiveId?: string;
-  searchShortcut: string;
   onSelect: (id: string) => void;
   onPreload?: (id: string) => void;
-  collapsed: boolean;
-  onCollapsedChange: (collapsed: boolean) => void;
   ariaLabel?: string;
 };
 
@@ -35,77 +28,21 @@ type SettingsNavigationGroup = {
 };
 
 /**
- * Settings categories in the second column of the application sidebar.
- *
- * The component deliberately owns only navigation semantics and markup. The
- * parent remains responsible for the page registry and the active tab state,
- * so settings pages can be added without coupling them to this shell.
+ * Settings categories in the sidebar navigation.
  */
 export function SettingsNavigation({
   pages,
-  searchPages = [],
   activeId,
-  searchActiveId,
-  searchShortcut,
   onSelect,
   onPreload,
-  collapsed,
-  onCollapsedChange,
   ariaLabel = '设置导航',
 }: SettingsNavigationProps) {
-  const [query, setQuery] = useState('');
-  const searchRef = useRef<HTMLInputElement>(null);
-  const navigationRef = useRef<HTMLElement>(null);
-  const focusSearchOnExpand = useRef(false);
   const pagesRef = useRef<HTMLDivElement>(null);
   const navigationId = useId();
-  const terms = normalizeSearch(collapsed ? '' : query).split(/\s+/).filter(Boolean);
-  const visiblePages = terms.length === 0 ? pages : [...pages, ...searchPages].filter((page) => {
-    const searchable = normalizeSearch([
-      page.label,
-      page.id,
-      page.group || '',
-      ...(page.keywords || []),
-    ].join(' '));
-    return terms.every((term) => searchable.includes(term));
-  });
-  const groups = groupPages(visiblePages);
-  const currentId = terms.length ? (searchActiveId ?? activeId) : activeId;
-  const focusablePageId = visiblePages.some((page) => page.id === currentId)
-    ? currentId
-    : visiblePages[0]?.id;
-
-  // Normal expansion leaves search one Tab away.
-  useEffect(() => {
-    if (collapsed) return;
-    const target = focusSearchOnExpand.current ? searchRef.current : navigationRef.current;
-    focusSearchOnExpand.current = false;
-    target?.focus({ preventScroll: true });
-  }, [collapsed]);
-
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || !matchesShortcut(event, searchShortcut)) return;
-      if (isTextEntry(event.target) && !event.metaKey && !event.ctrlKey) return;
-      if (document.querySelector('dialog[open]')) return;
-      event.preventDefault();
-      event.stopPropagation();
-      if (collapsed) {
-        focusSearchOnExpand.current = true;
-        onCollapsedChange(false);
-      } else {
-        searchRef.current?.focus({ preventScroll: true });
-      }
-    };
-    // A custom shortcut can use a key handled by the navigation itself.
-    document.addEventListener('keydown', onKey, true);
-    return () => document.removeEventListener('keydown', onKey, true);
-  }, [collapsed, onCollapsedChange, searchShortcut]);
-
-  function clearSearch() {
-    setQuery('');
-    searchRef.current?.focus();
-  }
+  const groups = groupPages(pages);
+  const focusablePageId = pages.some((page) => page.id === activeId)
+    ? activeId
+    : pages[0]?.id;
 
   function pageButtons() {
     return Array.from(pagesRef.current?.querySelectorAll<HTMLButtonElement>('[data-settings-page]') || []);
@@ -116,44 +53,14 @@ export function SettingsNavigation({
   }
 
   return (
-    <nav ref={navigationRef} className="sidebar-secondary settings-nav settings-navigation" aria-label={ariaLabel} tabIndex={-1}>
-      <div className="settings-search settings-navigation-search" role="search" aria-label="搜索设置">
-        <Search aria-hidden="true" />
-        {collapsed && <button type="button" className="settings-expand-search" aria-label="搜索设置"
-          onClick={() => { focusSearchOnExpand.current = true; onCollapsedChange(false); }} />}
-        <input
-          ref={searchRef}
-          disabled={collapsed}
-          type="search"
-          aria-label="搜索设置"
-          aria-controls={navigationId}
-          placeholder="搜索设置…"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          onKeyDown={(event) => {
-            if (isComposingKey(event.nativeEvent)) return;
-            if (event.key === 'Escape' && query) {
-              event.preventDefault();
-              event.stopPropagation();
-              clearSearch();
-              return;
-            }
-            if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && pageButtons().length > 0) {
-              event.preventDefault();
-              event.stopPropagation();
-              focusPageAt(event.key === 'ArrowDown' ? 0 : -1);
-            }
-          }}
-        />
-        {!collapsed && query && <button type="button" className="icon-button" aria-label="清除设置搜索" title="清除搜索" onClick={clearSearch}><X aria-hidden="true" /></button>}
-      </div>
+    <nav className="sidebar-secondary settings-nav settings-navigation" aria-label={ariaLabel}>
       <div ref={pagesRef} id={navigationId} className="settings-navigation-pages">
         {groups.map((group, groupIndex) => (
           <div className="settings-nav-group" key={group.label || `ungrouped-${groupIndex}`}>
             {group.label && <div className="nav-section-label">{group.label}</div>}
             {group.pages.map((page) => {
               const Icon = page.icon;
-              const active = currentId === page.id;
+              const active = activeId === page.id;
               return (
                 <button
                   key={page.id}
@@ -182,9 +89,7 @@ export function SettingsNavigation({
             })}
           </div>
         ))}
-        {groups.length === 0 && <p className="settings-navigation-empty">没有匹配的设置，请换个关键词。</p>}
       </div>
-      <span className="sr-only" role="status" aria-live="polite">{terms.length > 0 ? `找到 ${visiblePages.length} 个设置页面` : ''}</span>
     </nav>
   );
 }
@@ -207,8 +112,4 @@ function groupPages(pages: readonly SettingsNavigationPage[]): SettingsNavigatio
   }
 
   return groups;
-}
-
-function normalizeSearch(value: string) {
-  return value.normalize('NFKC').trim().toLocaleLowerCase();
 }

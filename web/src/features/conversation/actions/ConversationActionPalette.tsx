@@ -2,13 +2,13 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Activity,
-  Blocks,
+  Layers2,
   CornerDownLeft,
-  Cpu,
+  Hexagon,
   FolderOpen,
   GitBranch,
   GitFork,
-  ListChecks,
+  ListCheck,
   MessageCirclePlus,
   Network,
   Plug,
@@ -30,13 +30,13 @@ function ActionGlyph({ action }: { action: ConversationAction }) {
     case 'fork': return <GitFork aria-hidden="true" />;
     case 'goal': return <Target aria-hidden="true" />;
     case 'subagents': return <Network aria-hidden="true" />;
-    case 'progress': return <ListChecks aria-hidden="true" />;
+    case 'progress': return <ListCheck aria-hidden="true" />;
     case 'request-events': return <Activity aria-hidden="true" />;
     case 'git': return <GitBranch aria-hidden="true" />;
-    case 'extensions': return <Blocks aria-hidden="true" />;
+    case 'extensions': return <Layers2 aria-hidden="true" />;
     case 'temporary': return <MessageCirclePlus aria-hidden="true" />;
     case 'files': return <FolderOpen aria-hidden="true" />;
-    case 'models': return <Cpu aria-hidden="true" />;
+    case 'models': return <Hexagon aria-hidden="true" />;
     case 'mcp': return <Plug aria-hidden="true" />;
     default: return <Sparkles aria-hidden="true" />;
   }

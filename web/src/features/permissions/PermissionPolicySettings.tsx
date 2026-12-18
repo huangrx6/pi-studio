@@ -332,12 +332,7 @@ function PermissionPolicyWorkspace({
   const pageClass = `${embedded ? 'permission-policy is-embedded' : 'settings-preference-page permission-policy'} ${className}`.trim();
 
   return <div className={pageClass} aria-label="权限策略">
-    {!embedded && <SettingsPageHeader
-      title="权限策略"
-      iconPosition="end"
-      iconName="permissions"
-      meta="管理权限方案与工具确认边界。"
-    />}
+    {!embedded && <SettingsPageHeader title="权限策略" />}
 
     <SettingsProfileLibrary
       title="权限方案"
@@ -410,10 +405,7 @@ function PermissionPolicyWorkspace({
 
                 <div className="perm-col-emblem">
                   <span className="perm-glyph-tile"><PermissionPresetGlyph preset={preset} /></span>
-                  <div className="perm-col-heading">
-                    <strong>{profile.name}</strong>
-                    <span>{PRESET_LABEL[preset] || preset}</span>
-                  </div>
+                  <strong title={PRESET_LABEL[preset] || preset}>{profile.name}</strong>
                 </div>
 
                 {profile.description && <p className="perm-col-desc">{profile.description}</p>}
@@ -445,16 +437,13 @@ function PermissionPolicyWorkspace({
                   aria-haspopup="dialog"
                   onClick={() => setEditor({ kind: 'edit', source: profile })}
                 >
-                  <span className="perm-glyph-tile is-compact"><PermissionPresetGlyph preset={preset} /></span>
-                  <div className="perm-custom-copy">
-                    <div className="perm-custom-head">
-                      <strong>{profile.name}</strong>
-                      {binding && <span className="perm-live-tag"><i aria-hidden="true" />{binding}</span>}
-                    </div>
-                    <p>{profile.description || `${PRESET_LABEL[preset] || preset} · 默认${defaultDecision}`}</p>
+                  <span className="perm-glyph-tile"><PermissionPresetGlyph preset={preset} /></span>
+                  <div className="perm-custom-head">
+                    <strong title={profile.description || undefined}>{profile.name}</strong>
+                    {binding && <span className="perm-live-tag"><i aria-hidden="true" />{binding}</span>}
                   </div>
                   <div className="perm-custom-end">
-                    <span>{PRESET_LABEL[preset] || preset} · {extras}</span>
+                    <span>{PRESET_LABEL[preset] || preset} · 默认{defaultDecision} · {extras}</span>
                   </div>
                 </button>;
               })}

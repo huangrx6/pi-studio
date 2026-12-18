@@ -1,4 +1,4 @@
-import { ArrowRight, Check, Copy, Mic, RotateCcw, Settings, Sparkles, Square, X } from 'lucide-react';
+import { ArrowRight, Check, Copy, Mic, RotateCcw, Settings2, Sparkles, Square, X } from 'lucide-react';
 import { LoadingIndicator } from '../../shared/ui/LoadingState';
 import { useDictation } from './DictationProvider';
 import './styles/dictation-hud.css';
@@ -77,7 +77,7 @@ export function DictationHud() {
                     onClick={() => stopAndCommit()}
                     title={`结束录音（${shortcutLabel} 或 Enter）`}
                   >
-                    <Square size={10} fill="currentColor" aria-hidden="true" />
+                    <Square size={10} aria-hidden="true" />
                     完成
                   </button>
                   <button
@@ -202,7 +202,7 @@ export function DictationHud() {
             )}
             {banner.canOpenSettings && (
               <button type="button" className="speech-hud-btn" onClick={openSpeechSettings}>
-                <Settings size={12} aria-hidden="true" />
+                <Settings2 size={12} aria-hidden="true" />
                 语音设置
               </button>
             )}

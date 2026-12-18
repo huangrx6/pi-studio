@@ -19,14 +19,12 @@ import {
   type SessionLayout,
 } from '../session/session-layout';
 import { useLayoutStores } from '../layout/layout-store';
-import { usePanelWidth } from '../../shared/ui/usePanelWidth';
 
 export function useAppWorkbenchController({
   owner,
   cwd,
   sessionId,
   workspaces,
-  sidebarCollapsed,
   confirm,
   setError,
 }: {
@@ -34,7 +32,6 @@ export function useAppWorkbenchController({
   cwd: string;
   sessionId?: string;
   workspaces: PiWorkspace[];
-  sidebarCollapsed: boolean;
   confirm: (options: ActionConfirmOptions) => Promise<boolean>;
   setError: (message: string) => void;
 }) {
@@ -82,22 +79,20 @@ export function useAppWorkbenchController({
       });
     }
   }
-  const widths = usePanelWidth(sidebarCollapsed);
   const panelAvailable = owner.startsWith('conversation:') || owner.startsWith('draft:') || (owner.startsWith('room:') && Boolean(cwd));
   const filesOpen = panelAvailable && !layout.panelCollapsed && Boolean(layout.side);
   const closePanel = useCallback(() => update(x => ({ ...x, panelCollapsed: true })), [update]);
   const openPanel = useCallback(() => {
     if (panelAvailable) update(x => ({ ...x, panelCollapsed: false, side: x.side ?? 'files' }));
   }, [panelAvailable, update]);
-  const drawerOpen = widths.panelOverlay && filesOpen;
   useEffect(() => {
-    if (!drawerOpen) return;
-    // A narrow window has room for one overlay. The most recently opened one wins.
+    if (!filesOpen) return;
+    // The file drawer and native tool overlay share the same space.
     void window.piApi.hideToolWindow({ overlayOnly: true }).catch(cause => setError(errorText(cause)));
     return window.piApi.onToolWindowVisibility((_visible, overlayVisible) => {
       if (overlayVisible) closePanel();
     });
-  }, [drawerOpen, closePanel, setError]);
+  }, [filesOpen, closePanel, setError]);
   const selected = layout.tabs.find(tab => tab.id === layout.active);
   const activeTab = selected?.kind === 'conversation' ? undefined : selected;
   const sessionTab = layout.tabs.find(tab => tab.kind === 'conversation' && tab.sessionId === sessionId);
@@ -319,7 +314,6 @@ export function useAppWorkbenchController({
     }, [shared, sessionId, update],
   );
   return {
-    ...widths,
     owner, layoutOwner, shared, showConversation, focusTemporaryDraft,
     workspaceConversation, forgetConversations,
     reading: sessionTab?.kind === 'conversation' ? sessionTab.reading : undefined,

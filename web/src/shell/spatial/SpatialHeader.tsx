@@ -1,19 +1,28 @@
 import type { ReactNode } from 'react';
-import { FileCode2, Inbox, LayoutDashboard, MessageSquare, Terminal } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { usePanelNavigation } from '../../shared/ui/PanelDock';
+import { ChevronLeft, ChevronRight, FileCode2, Inbox, LayoutDashboard, MessageSquare, Terminal } from 'lucide-react';
 import type { SwitchMode } from './SpatialQuickDrawer';
+import type { SidebarHistoryControls } from './StudioSidebar';
 import { WindowBrand } from '../../shared/ui/WindowBrand';
 import type { TeamThread } from '../../types/team';
 import type { BoardRoute, SpatialLocation, SpatialRoute } from './spatial-types';
 
 type SpatialHeaderProps = {
   route: SpatialLocation;
+  sourceTitle?: string;
   projectName?: string;
   needsYouCount: number;
   switcher: SwitchMode | null;
   shortcuts: Record<string, string>;
   onSwitch: (mode: SwitchMode) => void;
-  onOpenNeedsYou: () => void;
+  onBackToProjects: () => void;
+  needsYouActive: boolean;
+  onToggleNeedsYou: () => void;
   board?: TeamThread;
+  showBrand?: boolean;
+  collapsedSidebar?: boolean;
+  history?: SidebarHistoryControls;
   actions?: ReactNode;
 };
 
@@ -24,19 +33,70 @@ const views = [
   ['terminal', '终端', Terminal],
 ] as const;
 
-export function SpatialHeader({ route, projectName, needsYouCount, switcher,
-  onSwitch, onOpenNeedsYou, board, actions }: SpatialHeaderProps) {
+export function SpatialHeader({ route, sourceTitle, projectName, needsYouCount, switcher,
+  onSwitch, onBackToProjects, needsYouActive, onToggleNeedsYou, board, showBrand = true, collapsedSidebar = false, history, actions }: SpatialHeaderProps) {
+  const { sourceActions } = usePanelNavigation();
+  const tools = (
+    <div className="spatial-header-right">
+      {actions}
+      <button
+        type="button"
+        className={'window-nav-btn spatial-inbox-btn' + (needsYouCount ? ' is-attention' : '')}
+        aria-expanded={needsYouActive}
+        onClick={onToggleNeedsYou}
+        title={needsYouCount ? `待处理事项（${needsYouCount}）` : '待处理事项'}
+        aria-label={needsYouCount ? `待处理事项 ${needsYouCount}` : '待处理事项'}
+      >
+        <Inbox size={16} aria-hidden="true" />
+        {needsYouCount > 0 && <b aria-hidden="true">{needsYouCount}</b>}
+      </button>
+    </div>
+  );
   const inBoard = route.level === 'board';
   const inProject = route.level === 'project' || inBoard;
   const project = 'cwd' in route ? projectName || route.cwd.split(/[/\\]/).filter(Boolean).pop() || route.cwd : '';
   return (
     <header className="spatial-header">
       <nav className="spatial-header-left" aria-label="空间导航">
-        <WindowBrand compact={inProject} />
+        {showBrand && history && (
+          <div className="spatial-header-history">
+            <button
+              type="button"
+              className="window-nav-btn spatial-header-nav-btn"
+              aria-label="后退"
+              title="后退"
+              disabled={!history.canBack}
+              onClick={history.onBack}
+            >
+              <ChevronLeft aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className="window-nav-btn spatial-header-nav-btn"
+              aria-label="前进"
+              title="前进"
+              disabled={!history.canForward}
+              onClick={history.onForward}
+            >
+              <ChevronRight aria-hidden="true" />
+            </button>
+          </div>
+        )}
+        {showBrand && <WindowBrand compact={inProject} />}
 
+        {!inProject && <strong className="studio-panel-source-title">{sourceTitle}</strong>}
         {inProject && (
           <>
-            <span className="spatial-header-divider" aria-hidden="true" />
+            {(showBrand || collapsedSidebar) && <span className="spatial-header-divider" aria-hidden="true" />}
+            {route.level === 'project' && (
+              <>
+                <button type="button" className="spatial-crumb spatial-projects-home is-secondary"
+                  aria-label="返回项目空间" onClick={onBackToProjects}>
+                  项目空间
+                </button>
+                <span className="spatial-header-slash" aria-hidden="true">/</span>
+              </>
+            )}
             <button
               type="button"
               className={`spatial-crumb spatial-projects-switch${inBoard ? ' is-secondary' : ' is-current'}`}
@@ -68,19 +128,7 @@ export function SpatialHeader({ route, projectName, needsYouCount, switcher,
           </>
         )}
       </nav>
-      <div className="spatial-header-right">
-        {actions}
-        <button
-          type="button"
-          className={'spatial-inbox-btn' + (needsYouCount ? ' is-attention' : '')}
-          onClick={onOpenNeedsYou}
-          title={needsYouCount ? `待处理事项（${needsYouCount}）` : '待处理事项'}
-          aria-label={needsYouCount ? `待处理事项 ${needsYouCount}` : '待处理事项'}
-        >
-          <Inbox size={16} aria-hidden="true" />
-          {needsYouCount > 0 && <b aria-hidden="true">{needsYouCount}</b>}
-        </button>
-      </div>
+      {sourceActions ? createPortal(tools, sourceActions) : tools}
     </header>
   );
 }

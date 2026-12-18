@@ -67,39 +67,18 @@ function providerBillingShortBadge(provider: ModelProvider): string | null {
   return null;
 }
 
-function reasoningSummary(levels: string[]): string | null {
-  if (!levels.length) return null;
-  if (levels.length === 1) return `思考 ${levels[0]}`;
-  return `思考 ${levels[0]}–${levels[levels.length - 1]}`;
-}
-
-function ModelCapabilityPills({ item }: {
-  item: Pick<ModelOption, 'contextWindow' | 'maxTokens' | 'supportsImages' | 'reasoning' | 'thinkingLevels'>;
-}) {
-  const levels = item.reasoning ? reasoningLevelPills(item.thinkingLevels) : [];
-  const reasoningText = reasoningSummary(levels);
-  const hasSpecs = Boolean(item.contextWindow || item.maxTokens || item.supportsImages || reasoningText);
-  if (!hasSpecs) return null;
-  return (
-    <div className="model-capability-meta">
-      {item.contextWindow && (
-        <span title={`${item.contextWindow.toLocaleString()} tokens 上下文`}>
-          {tokenLabel(item.contextWindow)} 上下文
-        </span>
-      )}
-      {item.maxTokens && (
-        <span title={`${item.maxTokens.toLocaleString()} tokens 最大输出`}>
-          {tokenLabel(item.maxTokens)} 输出
-        </span>
-      )}
-      {reasoningText && (
-        <span title={`支持思考强度：${levels.join(' / ')}`}>
-          {reasoningText}
-        </span>
-      )}
-      {item.supportsImages && <span>图片</span>}
-    </div>
-  );
+function modelDetails(name: string, id: string, item?: Pick<ModelOption,
+  'contextWindow' | 'maxTokens' | 'supportsImages' | 'reasoning' | 'thinkingLevels'
+>) {
+  const levels = item?.reasoning ? reasoningLevelPills(item.thinkingLevels) : [];
+  return [
+    name,
+    name !== id && id,
+    item?.contextWindow && item.contextWindow.toLocaleString() + ' tokens 上下文',
+    item?.maxTokens && item.maxTokens.toLocaleString() + ' tokens 最大输出',
+    levels.length > 0 && '思考强度 ' + levels.join(' / '),
+    item?.supportsImages && '支持图片',
+  ].filter(Boolean).join('\n');
 }
 
 function ProviderDiscovery({ provider, catalog, discovery, busy, recoveryPending, actions }: {
@@ -231,7 +210,7 @@ function EnabledModelsPanel({
       <div className="model-stage-body">
         {showToolbar && (
           <div className="model-stage-toolbar">
-            {showSearch ? (
+            {showSearch && (
               <label className="model-list-search model-stage-search">
                 <Search aria-hidden="true" />
                 <input
@@ -242,8 +221,6 @@ function EnabledModelsPanel({
                   onChange={(event) => setQuery(event.target.value)}
                 />
               </label>
-            ) : (
-              <span className="model-toolbar-hint">当前可用于对话的模型</span>
             )}
             <div className="settings-segments model-stage-filter" role="group" aria-label="查看方式">
               <button type="button" aria-pressed={view === 'all'} onClick={() => actions.onModelViewChange('all')}>全部</button>
@@ -271,16 +248,16 @@ function EnabledModelsPanel({
                   </div>
                 )}
                 <div className="model-stage-row is-enabled" data-enabled-model-id={item.id} role="listitem">
-                  <div className={`model-stage-row-copy${view === 'all' ? ' has-provider-icon' : ''}`}>
+                  <div className="model-stage-row-copy">
                     <div className="model-stage-row-title">
                       {view === 'all' && (
                         <ProviderIcon provider={item.providerId} name={item.providerName} icon={item.providerIcon} size={18} />
                       )}
-                      <strong title={item.name}>{item.name}</strong>
-                      <code title={item.id}>{item.id}</code>
+                      <strong title={modelDetails(item.name, item.id, item.model)}>{item.name}</strong>
+                      {view === 'all' && <span className="model-row-source" title={item.providerName}>{item.providerName}</span>}
                       {isDefault && <span className="model-default-badge"><Check aria-hidden="true" />默认</span>}
                     </div>
-                    {item.model && <ModelCapabilityPills item={item.model} />}
+                    {item.model?.contextWindow && <span className="model-capability-meta">{tokenLabel(item.model.contextWindow)} 上下文</span>}
                   </div>
                   <div className="model-stage-row-actions">
                     <div className="model-row-hover-actions">
@@ -447,24 +424,14 @@ function ProviderWorkbenchStage({
     <section className="settings-preference-card model-stage" aria-label={`管理来源 ${provider.name}`}>
       <header className="model-stage-head">
         <div className="model-stage-identity">
-          <span className="model-stage-avatar" aria-hidden="true">
-            <ProviderIcon provider={provider.id} name={provider.name} icon={provider.icon} />
-          </span>
-          <div className="model-stage-copy">
-            <div className="model-stage-title-row">
-              <h2>{provider.name}</h2>
-              <span className="model-source-status" data-tone={statusTone}>{status}</span>
-              {billingBadge && <span className="model-stage-media-note">{billingBadge}</span>}
-              {Boolean(provider.mediaModelCount) && (
-                <span className="model-stage-media-note">{provider.mediaModelCount} 媒体</span>
-              )}
-            </div>
-            <div className="model-stage-meta-line">
-              <span>{protocolBadge}</span>
-              {provider.baseUrl && (
-                <code className="model-stage-env" title={provider.baseUrl}>{provider.baseUrl}</code>
-              )}
-            </div>
+          <ProviderIcon provider={provider.id} name={provider.name} icon={provider.icon} size={22} />
+          <div className="model-stage-title-row">
+            <h2 title={[provider.name, protocolBadge, provider.baseUrl].filter(Boolean).join('\n')}>{provider.name}</h2>
+            <span className="model-source-status" data-tone={statusTone}>{status}</span>
+            {billingBadge && <span className="model-stage-media-note">{billingBadge}</span>}
+            {Boolean(provider.mediaModelCount) && (
+              <span className="model-stage-media-note">{provider.mediaModelCount} 媒体</span>
+            )}
           </div>
         </div>
 
@@ -473,7 +440,7 @@ function ProviderWorkbenchStage({
             <>
               <button
                 type="button"
-                className="model-ghost-btn"
+                className="settings-outline"
                 title="从模型列表地址或 /models 接口拉取模型"
                 disabled={discovery?.loading || discovery?.importing || busy}
                 onClick={() => actions.onDiscoverProvider(provider.id)}
@@ -482,7 +449,7 @@ function ProviderWorkbenchStage({
               </button>
               <button
                 type="button"
-                className="model-ghost-btn"
+                className="settings-outline"
                 disabled={busy}
                 onClick={() => actions.onOpenModelEditor(provider.id)}
               >
@@ -636,12 +603,12 @@ function ProviderWorkbenchStage({
                   <div className={`model-stage-row${isEnabled ? ' is-enabled' : ''}`} data-model-id={item.id} role="listitem" key={item.id}>
                     <div className="model-stage-row-copy">
                       <div className="model-stage-row-title">
-                        <strong title={item.name}>{item.name}</strong>
+                        <strong title={modelDetails(item.name, item.id, item)}>{item.name}</strong>
                         {showCode && <code title={item.model}>{item.model}</code>}
                         {isDefault && <span className="model-default-badge"><Check aria-hidden="true" />默认</span>}
                         {item.origin === 'override' && <span className="model-override-badge">已覆盖</span>}
                       </div>
-                      <ModelCapabilityPills item={item} />
+                      {item.contextWindow && <span className="model-capability-meta">{tokenLabel(item.contextWindow)} 上下文</span>}
                     </div>
 
                     <div className="model-stage-row-actions">
@@ -915,17 +882,24 @@ export function ModelSettings({
   }
 
   return <div className={`settings-preference-page model-settings${providers.length > 0 ? ' has-workbench' : ''}`}>
-    <SettingsPageHeader
-      title="模型配置"
-      iconPosition="end"
-      iconName="models"
+    <SettingsPageHeader title="模型配置"
+      actions={providers.length > 0 && (
+        <button
+          type="button"
+          className="settings-save model-add-source"
+          disabled={settingsBusy}
+          onClick={actions.onAddProvider}
+        >
+          <Plus aria-hidden="true" />添加来源
+        </button>
+      )}
     />
 
     <div className="settings-preference-groups">
       {providers.length === 0 ? (
         <section aria-labelledby="model-first-run-heading">
           <SettingsEmptyState
-            className="settings-preference-card model-first-run"
+            className="settings-preference-card"
             heading="h2"
             titleId="model-first-run-heading"
             title="连接一个模型来源"
@@ -977,14 +951,6 @@ export function ModelSettings({
                   value={topTabValue}
                   onChange={handleTopTabChange}
                 />
-                <button
-                  type="button"
-                  className="settings-save model-add-source"
-                  disabled={settingsBusy}
-                  onClick={actions.onAddProvider}
-                >
-                  <Plus aria-hidden="true" />添加来源
-                </button>
               </div>
 
               {topTabValue === 'providers' && (

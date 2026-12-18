@@ -1,6 +1,5 @@
 /* Split from the legacy app.css entry. Import order is part of the cascade. */
 
-
 /* Do not flood expanded tool cards on hover; keep each parameter/result surface legible. */
 
 /* The note row already renders its own activity node in the gutter. */
@@ -29,17 +28,14 @@ body { background: var(--bg); color: var(--text); }
 .model-popover, .composer-picker, .detail-dialog, .settings-dialog, .pi-select-menu { background: var(--dialog-surface); }
 .settings-empty { background: var(--surface-soft); }
 .brand-name { color: var(--brand); }
-.send-button, .settings-save { background: var(--button-bg); color: var(--on-button); }
-.send-button:hover:not(:disabled), .settings-save:hover:not(:disabled) { background: var(--button-hover); color: var(--on-button); filter: brightness(1.08); }
-.send-button:disabled, .settings-save:disabled, .dialog-footer .settings-save:disabled { background: var(--surface-active); border-color: var(--border); color: var(--disabled-text); }
-.dialog-footer .settings-save { background: var(--button-bg); border-color: var(--button-bg); color: var(--on-button); }
-.dialog-footer .settings-save:hover:not(:disabled) { background: var(--button-hover); border-color: var(--button-hover); color: var(--on-button); filter: brightness(1.08); }
-.settings-outline, .settings-add-button { background: var(--surface); border-color: var(--border-strong); color: var(--muted); }
+.send-button { background: var(--button-bg); color: var(--on-button); }
+.send-button:hover:not(:disabled) { background: var(--button-hover); color: var(--on-button); }
+.send-button:disabled { background: var(--surface-active); border-color: var(--border); color: var(--disabled-text); }
 .composer { background: var(--surface); border-color: var(--border-strong); }
 .composer:has(.composer-input textarea:focus) { border-color: var(--focus-color); box-shadow: none; }
 .switch { background: var(--switch-off); }
 .switch > span { background: var(--switch-thumb); }
-.switch.is-on { background: var(--button-bg); }
+.switch.is-on { background: var(--control-fill); }
 .switch.is-on > span { background: var(--switch-on-thumb); }
 .state-dot, .status i { background: var(--success); }
 .state-dot.is-busy { background: var(--live); }
@@ -108,7 +104,6 @@ body { background: var(--bg); color: var(--text); }
 .file-row.is-directory > svg:first-child { color: var(--accent); }
 .suggestion:hover { border-color: var(--accent-border); background: var(--surface-hover); }
 .scope-options > label.is-selected { border-color: var(--accent-border); }
-.settings-outline:hover:not(:disabled) { border-color: var(--accent-border); background: var(--accent-soft); color: var(--accent-foreground); }
 
 /* Row controls are siblings of the navigation button so clicking an action never opens or drags the row. */
 
@@ -177,8 +172,7 @@ body { background: var(--bg); color: var(--text); }
 .popover-divider { height: 1px; margin: 8px 0; background: var(--border); }
 .pi-select-menu.popover-surface { padding: 6px; max-height: min(360px, calc(100vh - 24px)); }
 .popover-surface .pi-select-option { padding: 9px 10px; gap: 16px; border-radius: var(--radius-control); }
-.popover-surface .pi-select-option > .pi-select-option-text { flex: 1; gap: 3px; }
-.popover-surface .pi-select-option-label { white-space: normal; overflow: visible; font-size: var(--text-label); font-weight: var(--weight-medium); }
+.popover-surface .pi-select-option-label { font-size: var(--text-label); font-weight: var(--weight-medium); }
 .popover-surface .pi-select-option small { font-size: var(--text-description); line-height: var(--leading-normal); }
 .popover-surface .pi-select-option.is-selected { color: var(--text); }
 .popover-surface .pi-select-option.is-selected > svg { color: var(--accent); }
@@ -272,11 +266,7 @@ body { background: var(--bg); color: var(--text); }
 .confirm-check { display: flex; align-items: center; gap: 9px; margin-top: 16px; color: var(--text); font-size: var(--text-description); cursor: pointer; }
 .confirm-check input { width: 16px; height: 16px; accent-color: var(--accent); }
 .confirm-actions { display: flex; min-width: 0; flex: none; justify-content: flex-end; gap: var(--space-2); margin-top: var(--settings-group-gap); }
-.confirm-cancel, .confirm-accept { min-width: 80px; min-height: var(--settings-control-height); height: auto; padding: 0 var(--space-4); border: 1px solid var(--border-strong); border-radius: var(--radius-control); background: var(--surface); color: var(--text); font: var(--font-label); }
-.confirm-cancel:hover { background: var(--surface-hover); }
-.confirm-accept { border-color: var(--button-bg); background: var(--button-bg); color: var(--on-button); }
-.confirm-accept:hover:not(:disabled) { border-color: var(--button-hover); background: var(--button-hover); }
-.confirm-accept:disabled { opacity: .45; cursor: not-allowed; }
+.confirm-cancel, .confirm-accept { min-width: 80px; }
 
 .compaction-banner { display: flex; align-items: center; gap: 7px; margin-bottom: 8px; padding: 7px 10px; border: 1px solid var(--accent-border); border-radius: var(--radius-control); background: var(--accent-soft); color: var(--accent-foreground); font-size: var(--text-description); }
 .compaction-banner svg { width: var(--icon-sm); height: var(--icon-sm); flex: none; }
@@ -300,7 +290,6 @@ body { background: var(--bg); color: var(--text); }
 .assistant-interrupted-icon {
   width: var(--icon-sm);
   height: var(--icon-sm);
-  stroke-width: 1.75;
   color: var(--text-3);
   flex: none;
 }

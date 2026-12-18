@@ -197,7 +197,7 @@ export function readThinkingEffectRamp(paletteChoice: ThinkingSliderPalette): Th
   const bg = read('--bg', dark ? [20, 20, 22] : [255, 255, 255]);
   const surfaceHover = read('--surface-hover', dark ? [34, 35, 39] : [242, 242, 244]);
   const text = read('--text', dark ? [242, 242, 245] : [32, 32, 34]);
-  const bright = read('--on-button', [255, 255, 255]);
+  const bright = read('--paper-white', [255, 255, 255]);
 
   const readTriad = (
     name: string,

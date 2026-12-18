@@ -26,25 +26,6 @@ export function scheduleLabel(rule: PlanSchedule) {
   return `每周${[1, 2, 3, 4, 5, 6, 0].filter(d => rule.days.includes(d)).map(d => weekdayNames[d]).join('、')} · ${rule.time}`;
 }
 
-export function scheduleHeroParts(rule: PlanSchedule): { primary: string; suffix: string } {
-  if (rule.kind === 'interval') {
-    const primary = rule.minutes % 60 === 0 ? `${rule.minutes / 60}h` : `${rule.minutes}m`;
-    return { primary, suffix: '/ 周期循环' };
-  }
-  const time = rule.time || '09:00';
-  if (rule.kind === 'once') return { primary: time, suffix: `/ 单次 · ${rule.date}` };
-  if (rule.kind === 'daily') return { primary: time, suffix: '/ 每天' };
-  if (rule.kind === 'monthly') {
-    return { primary: time, suffix: rule.day === 'last' ? '/ 每月最后一天' : `/ 每月 ${rule.day} 日` };
-  }
-  if (rule.days.join(',') === workingDays.join(',')) return { primary: time, suffix: '/ 工作日' };
-  const daysText = [1, 2, 3, 4, 5, 6, 0]
-    .filter((d) => rule.days.includes(d))
-    .map((d) => weekdayNames[d])
-    .join('、');
-  return { primary: time, suffix: `/ 每周${daysText}` };
-}
-
 export type ScheduleMatrixCell = {
   label: string;
   value: string;
@@ -102,11 +83,6 @@ export function scheduleMatrix(rule: PlanSchedule): ScheduleMatrixCell[] {
     { label: '月份', value: '*' },
     { label: '星期', value: weekdayText || '*' },
   ];
-}
-
-export function scheduleCompactExpr(rule: PlanSchedule): string {
-  const cells = scheduleMatrix(rule);
-  return cells.map((cell) => cell.value).join('  ');
 }
 
 /** Deterministic local projection of up to `count` upcoming run timestamps starting from `firstAt`. */

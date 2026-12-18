@@ -15,7 +15,7 @@ import { restoreDismissedFocus } from '../../shared/lib/keyboard-navigation';
 import { LoadingState } from '../../shared/ui/LoadingState';
 import { JsonViewer } from '../../shared/ui/JsonViewer';
 import { Select } from '../../shared/ui/Select';
-import { LogsEmptyVisual } from '../../shared/settings/SettingsEmptyVisuals';
+import { SettingsEmptyState } from '../../shared/settings/SettingsEmptyState';
 import { useSettingsToast } from '../../shared/settings/SettingsToast';
 import type { LogLevel, LogQueryCursor, LogRecord, LogScope, SecretCacheState } from '../../types/log-types';
 import {
@@ -219,7 +219,7 @@ export function LogViewerModal({ open, onClose }: LogViewerModalProps) {
     return { key: `${items[0].ts}-${items[0].event}-0`, record: items[0] };
   }, [items, expandedKey]);
 
-  const isHealthyEmpty = level === 'error' && !scope && !query.trim();
+  const errorsOnly = level === 'error' && !scope && !query.trim();
 
   return (
     <dialog
@@ -359,23 +359,13 @@ export function LogViewerModal({ open, onClose }: LogViewerModalProps) {
         <div className="log-viewer-empty-stage">
           <LoadingState variant="section">正在读取并脱敏日志…</LoadingState>
         </div>
-      ) : items.length === 0 ? (
+      ) : error && !items.length ? null : items.length === 0 ? (
         <div className="log-viewer-empty-stage">
-          <div className="log-viewer-empty-card">
-            <div className="log-viewer-empty-visual">
-              <LogsEmptyVisual healthy={isHealthyEmpty} />
-            </div>
-            <h3>
-              {isHealthyEmpty ? '暂无错误日志' : hasFilters ? '暂无匹配日志' : '暂无日志'}
-            </h3>
-            <p>
-              {isHealthyEmpty
-                ? '当前运行正常'
-                : hasFilters
-                  ? '可调整上方筛选条件或时间范围'
-                  : '所选时段内暂无记录'}
-            </p>
-          </div>
+          <SettingsEmptyState variant="panel" scene="search" role="status"
+            title={errorsOnly ? '暂无错误日志' : hasFilters ? '暂无匹配日志' : '暂无日志'}
+            description={errorsOnly ? '所选时段内没有记录到错误。' : hasFilters
+              ? '可调整上方筛选条件或时间范围。' : '所选时段内暂无记录。'}
+          />
         </div>
       ) : (
         <div className="log-viewer-split">

@@ -1,0 +1,1 @@
+{"version":1,"kind":"openui","alt":"手动备份与自动备份对比","response":"root = Card([CardHeader(\"手动备份与自动备份对比\"), cmp])\ncmp = PairCompare(\"手动备份\", \"自动备份\", [CompareRow(\"触发方式\", \"点击触发\", \"每天触发\"), CompareRow(\"保存位置\", \"本机\", \"云端\"), CompareRow(\"保留份数\", \"最近 5 份\", \"最近 30 份\"), CompareRow(\"导出 ZIP\", \"支持\", \"支持\")])"}

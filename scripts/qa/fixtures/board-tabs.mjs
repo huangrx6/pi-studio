@@ -24,17 +24,17 @@ export async function checkTabs(page, project, shot) {
     const css = getComputedStyle(el);
     return css.outlineStyle === 'none' || parseFloat(css.outlineOffset) <= -parseFloat(css.outlineWidth);
   }), 'focus must not extend into the scroll clip');
-  assert.equal(await columns(), 2);
+  assert.equal(await columns(), 1);
   assert.ok(await items.evaluateAll(els => els.every(el => {
     const box = name => el.querySelector('.openui-list-item-' + name).getBoundingClientRect();
-    return box('indicator').left === box('subtitle').left && box('title').bottom <= box('subtitle').top;
+    return box('indicator').right <= box('title').left && box('title').left === box('subtitle').left && box('title').bottom <= box('subtitle').top;
   })));
   await shot('tabs');
   await docsTab.press('ArrowRight');
   const webTab = page.getByRole('tab', { name: '浏览与联网' });
   await page.getByText('比较来源').waitFor();
   assert.ok(await webTab.evaluate(el => el.matches(':focus-visible') && getComputedStyle(el, '::after').content !== 'none'));
-  assert.ok((await items.last().boundingBox()).width > (await items.first().boundingBox()).width * 1.9);
+  assert.equal((await items.last().boundingBox()).width, (await items.first().boundingBox()).width);
   await shot('tabs-actions');
   const action = page.getByRole('button', { name: /查找资料/ });
   const count = await page.evaluate(() => window.actions.length);
@@ -63,9 +63,9 @@ export async function checkTabs(page, project, shot) {
   await project(boardTopics, false);
   await docsTab.click();
   await shot('tabs-detail');
-  assert.equal(await columns(), 2);
+  assert.equal(await columns(), 1);
   await page.getByRole('button', { name: '全屏', exact: true }).click();
   await shot('tabs-fullscreen');
-  assert.equal(await columns(), 2);
+  assert.equal(await columns(), 1);
   await page.getByRole('button', { name: '退出全屏' }).click();
 }

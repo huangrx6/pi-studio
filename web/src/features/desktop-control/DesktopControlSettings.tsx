@@ -500,7 +500,7 @@ export function DesktopControlSettings() {
   return (
     <div className="settings-preference-page desktop-control-settings">
       {confirmation.dialog}
-      <SettingsPageHeader title="电脑操控" iconPosition="end" iconName="desktop-control" meta="本机应用授权与系统操控权限。" />
+      <SettingsPageHeader title="电脑操控" />
       {!status && (loadError ? <div className="settings-load-error"><p role="alert">{loadError}</p>
         <button type="button" className="settings-outline" onClick={() => void load()}>重新加载</button></div>
         : <PageLoading>正在加载电脑操控设置…</PageLoading>)}
@@ -560,7 +560,7 @@ export function DesktopControlSettings() {
         <PreferenceGroup
           title="系统权限"
           description={status.supported && permission.message ? permission.message : undefined}
-          actions={<button type="button" className="desktop-ghost-btn" disabled={Boolean(busy)} onClick={() => void refreshPermissions()}>
+          actions={<button type="button" className="settings-outline" disabled={Boolean(busy)} onClick={() => void refreshPermissions()}>
             <RefreshCw className={busy === 'permissions' ? 'spin' : undefined} aria-hidden="true" />{busy === 'permissions' ? '刷新中…' : '刷新'}
           </button>}>
           <div className="desktop-permission-grid">
@@ -596,7 +596,7 @@ export function DesktopControlSettings() {
         <PreferenceGroup
           title="始终允许的应用"
           actions={<div className="desktop-group-actions">
-            <button type="button" className="desktop-ghost-btn" disabled={disabled}
+            <button type="button" className="settings-outline" disabled={disabled}
               onClick={() => void loadMappings(false)}>
               <ListTree aria-hidden="true" />{busy === 'mappings' ? '扫描中…' : '应用映射'}
             </button>
@@ -614,7 +614,6 @@ export function DesktopControlSettings() {
             <SettingsEmptyState
               variant="inline"
               bare
-              className="desktop-control-empty-state"
               scene="apps"
               title="当前没有应用获得长期授权"
             />
@@ -701,15 +700,14 @@ export function DesktopControlSettings() {
                 : '本地最多保留 100 条'}
             </span>
             <div className="desktop-group-actions">
-              <button type="button" className="desktop-ghost-btn" disabled={Boolean(busy)} onClick={() => void refreshActivity()}>刷新</button>
-              <button type="button" className="desktop-ghost-btn" disabled={Boolean(busy) || !activity.length} onClick={() => void clearActivity()}>清空</button>
+              <button type="button" className="settings-outline" disabled={Boolean(busy)} onClick={() => void refreshActivity()}>刷新</button>
+              <button type="button" className="settings-outline" disabled={Boolean(busy) || !activity.length} onClick={() => void clearActivity()}>清空</button>
             </div>
           </div>
           {activity.length === 0 ? (
             <SettingsEmptyState
               variant="inline"
               bare
-              className="desktop-control-empty-state"
               scene="activity"
               title="使用电脑操控后可查看活动记录"
             />
@@ -762,7 +760,7 @@ export function DesktopControlSettings() {
               <div className="desktop-mapping-head-actions">
                 <button
                   type="button"
-                  className="desktop-ghost-btn"
+                  className="settings-outline"
                   disabled={busy === 'mappings'}
                   onClick={() => void loadMappings(true)}
                 >

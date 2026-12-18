@@ -28,7 +28,7 @@ import { loadTemporaryRecord, peekTemporary, sendTemporary, subscribeTemporary, 
 import { temporaryChatCanSubmit, temporaryChatEnterAction } from './temporary-chat-input';
 import { isNearBottom, nestedScrollableConsumesWheel, resolveLiveFollow } from '../conversation/transcript/chat-scroll.ts';
 import { errorText } from '../../shared/lib/error-text';
-import { StudioArtwork } from '../../shared/ui/StudioArtwork';
+import typewriter from '../../shell/spatial/assets/covers/typewriter.webp';
 import { useToast } from '../../shared/ui/Toast';
 import './styles/temporary-chat-canvas.css';
 
@@ -380,8 +380,9 @@ export function TemporaryChat({ id, savedScroll, layoutReady, onScrollPosition, 
         <div className="chat-column">
           {!state.messages.length && (
             <div className="temporary-empty-hero">
-              <StudioArtwork scene="scratchpad" />
-              <p className="temporary-empty-quote">把未成形的念头，先落在这张纸上</p>
+              <img src={typewriter} width="132" height="92" alt="" draggable={false} />
+              <h1>临时对话</h1>
+              <p>发送后自动保存为草稿，随时可以接着聊。</p>
             </div>
           )}
           {state.messages.length > 0 && <div className="messages temporary-messages">
@@ -592,7 +593,7 @@ export function TemporaryChat({ id, savedScroll, layoutReady, onScrollPosition, 
                 </button>
               )}
               {state.busy
-                ? <button type="button" className="send-button is-stop" disabled={stopping} aria-label={stopping ? '正在停止临时回复' : '停止临时回复'} title={stopping ? '正在停止临时回复' : '停止临时回复'} onClick={() => void stop()}>{stopping ? <LoadingIndicator /> : <Square fill="currentColor" aria-hidden="true" />}</button>
+                ? <button type="button" className="send-button is-stop" disabled={stopping} aria-label={stopping ? '正在停止临时回复' : '停止临时回复'} title={stopping ? '正在停止临时回复' : '停止临时回复'} onClick={() => void stop()}>{stopping ? <LoadingIndicator /> : <Square aria-hidden="true" />}</button>
                 : <button type="button" className="send-button" aria-label="发送临时消息" title={!hasUsableModel ? '选择可用模型后才能发送' : undefined} disabled={!canSubmit} onClick={() => { setComposerMenu(null); resumeFollow(); void sendTemporary(id); }}><ArrowUp /></button>}
             </div>
           </div>

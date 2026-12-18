@@ -147,6 +147,7 @@ export function SettingsEditorDialog({
 }: SettingsEditorDialogProps) {
   const showToast = useSettingsToast();
   const modelSource = settingsData?.providers.find(provider => provider.id === customModel.providerId);
+  const modelSourceLabel = modelSource ? `${modelSource.name} · ${modelSource.id}` : customModel.providerId;
   const automatic = customModel.thinkingSource !== 'manual';
   const manualDraft = useRef<{ requestId: number; modelId: string; reasoning: boolean; levels: CustomModelDraft['thinkingLevels'] } | null>(null);
   function toggleAutomatic(enabled: boolean) {
@@ -240,19 +241,21 @@ export function SettingsEditorDialog({
       apiTypeOptions={apiTypeOptions}
       settingsBusy={editorSaving || editorCommitted || editorUnavailable}
     />}
-    {editor.kind === 'model' && <div className="settings-form-sections model-editor-form">
-      <section className="settings-form-section" aria-label="模型信息">
-        <h3>模型信息</h3>
+    {editor.kind === 'model' && <div className="studio-form-sections model-editor-form">
+      <section className="studio-form-section" aria-label="模型信息">
+        <div className="studio-form-section-head">
+          <h3>模型信息</h3>
+          <span className="model-editor-source">
+            <span title={modelSourceLabel}>模型来源 · {modelSourceLabel}</span>
+            {customModel.origin === 'builtin' && <InfoHint label="这是 Pi 内置模型。保存会为当前来源建立参数覆盖，不会替换同一来源的其他内置模型。" />}
+          </span>
+        </div>
         <div className="settings-form-grid">
-          <div className="settings-field field-wide">
-            <span className="settings-field-heading"><span>模型来源</span>{customModel.origin === 'builtin' && <InfoHint label="这是 Pi 内置模型。保存会为当前来源建立参数覆盖，不会替换同一来源的其他内置模型。" />}</span>
-            <Select label="模型来源" disabled value={customModel.providerId} onChange={() => {}} options={(settingsData?.providers ?? []).filter((provider) => provider.id === customModel.providerId).map((provider) => ({ value: provider.id, label: `${provider.name} · ${provider.id}` }))} />
-          </div>
-          <label>模型 ID<input autoFocus required disabled={Boolean(editor.editId)} value={customModel.modelId} onChange={(event) => setCustomModel({ ...customModel, modelId: event.target.value, ...(automatic ? { thinkingSource: 'auto', reasoning: false, thinkingLevels: [] } : {}) })} placeholder="model-id" /></label>
-          <label>显示名称<input value={customModel.name} onChange={(event) => setCustomModel({ ...customModel, name: event.target.value })} placeholder="可选，默认使用模型 ID" /></label>
+          <label className="settings-field"><span>模型 ID</span><input autoFocus required disabled={Boolean(editor.editId)} value={customModel.modelId} onChange={(event) => setCustomModel({ ...customModel, modelId: event.target.value, ...(automatic ? { thinkingSource: 'auto', reasoning: false, thinkingLevels: [] } : {}) })} placeholder="model-id" /></label>
+          <label className="settings-field"><span>显示名称</span><input value={customModel.name} onChange={(event) => setCustomModel({ ...customModel, name: event.target.value })} placeholder="可选，默认使用模型 ID" /></label>
         </div>
       </section>
-      <section className="settings-form-section" aria-label="容量限制">
+      <section className="studio-form-section" aria-label="容量限制">
         <h3>容量限制</h3>
         <div className="settings-form-grid">
           <div className="model-token-field">
@@ -307,9 +310,9 @@ export function SettingsEditorDialog({
           </div>
         </div>
       </section>
-      <section className="settings-form-section" aria-label="输入与推理">
+      <section className="studio-form-section" aria-label="输入与推理">
         <h3>输入与推理</h3>
-        <div className="model-capability-options" role="group" aria-label="模型能力">
+        <div className="settings-form-grid model-capability-options" role="group" aria-label="模型能力">
           <label className={customModel.supportsImages ? 'is-selected' : ''}><input type="checkbox" checked={customModel.supportsImages} onChange={(event) => setCustomModel({ ...customModel, supportsImages: event.target.checked })} /><span><strong>图片输入</strong></span><ImageIcon /></label>
           <label className={automatic ? 'is-selected' : ''}>
             <input type="checkbox" checked={automatic} onChange={event => toggleAutomatic(event.target.checked)} />
@@ -342,7 +345,7 @@ export function SettingsEditorDialog({
           </div>
         </div>}
       </section>
-      <section className="settings-form-section" aria-label="计费单价">
+      <section className="studio-form-section" aria-label="计费单价">
         <h3>模型计费</h3>
         <div className="settings-form-grid">
           <ModelPricingFields draft={customModel.pricing}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CircleAlert, Gauge, RefreshCw, X } from 'lucide-react';
+import { CircleAlert, Gauge, RefreshCw } from 'lucide-react';
 import { DetailDialog } from '../../shared/ui/DetailDialog';
 import { LoadingIndicator, LoadingState } from '../../shared/ui/LoadingState';
 import type { ProviderQuotaSnapshot, QuotaMetric } from '../../types/provider-quota';
@@ -135,7 +135,7 @@ export function QuotaMetricList({ metrics, emphasize = false }: { metrics: Quota
           <dd>{value ?? <small>{metric.issue || '暂无数据'}</small>}</dd>
           {pct !== undefined && (
             <div className="quota-progress-track" role="progressbar" aria-label={label} aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-              <span className={`quota-progress-fill is-${percentTone(pct)}`} style={{ width: `${pct}%` }} />
+              <span className={`quota-progress-fill is-${percentTone(pct)}`} style={{ transform: `scaleX(${pct / 100})` }} />
             </div>
           )}
         </div>;
@@ -164,7 +164,7 @@ export function QuotaMetricList({ metrics, emphasize = false }: { metrics: Quota
                 aria-valuemin={0}
                 aria-valuemax={100}
               >
-                <span className={`quota-progress-fill is-${tone}`} style={{ width: `${pct}%` }} />
+                <span className={`quota-progress-fill is-${tone}`} style={{ transform: `scaleX(${pct / 100})` }} />
               </div>
               <strong className={`quota-limit-value is-${tone}`}>
                 {value ?? <small>{metric.issue || '—'}</small>}
@@ -342,12 +342,8 @@ export function ProviderQuotaDialog({
   providers?: QuotaProviderItem[];
   onClose: () => void;
 }) {
-  return <DetailDialog side label="来源额度" className="provider-quota-dialog" onClose={onClose}>
-    {(close, tools) => <>
-    <header className="detail-header"><div className="detail-heading"><span className="detail-icon"><Gauge /></span>
-      <div><h2>来源额度</h2><p>{providers && providers.length > 1 ? `已启用 ${providers.length} 个来源` : name}</p></div></div>
-      {tools}<button type="button" className="icon-button" aria-label="关闭额度详情" onClick={close}><X /></button></header>
+  return <DetailDialog side icon={Gauge} layout="list" closeLabel="关闭额度详情" label="来源额度" className="provider-quota-dialog" onClose={onClose}>
+      <div className="panel-meta">{providers && providers.length > 1 ? `已启用 ${providers.length} 个来源` : name}</div>
     <ProviderQuotaPanel id={id} name={name} providers={providers} />
-    </>}
   </DetailDialog>;
 }

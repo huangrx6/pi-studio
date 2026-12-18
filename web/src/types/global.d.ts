@@ -753,7 +753,7 @@ declare global {
       setAppearance(
         theme: 'light' | 'dark' | 'system',
         palette: import('../shared/lib/preferences').PalettePreference,
-        radiusStyle: 'square' | 'compact' | 'standard' | 'soft',
+        radiusStyle: import('../shared/lib/preferences').RadiusStyle,
         visualStyle?: import('../shared/lib/preferences').VisualStyle,
       ): Promise<void>;
       setWindowZoom?(factor: number): Promise<{ zoomFactor: number }>;

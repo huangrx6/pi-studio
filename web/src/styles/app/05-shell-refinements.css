@@ -1,30 +1,18 @@
 /* Split from the legacy app.css entry. Import order is part of the cascade. */
 
-
 /* Quiet controls: blue is reserved for state and small accents. */
 /* 从这里开始进入第二次外观覆写层：同一批选择器在前面已有基础规则，这里通过
 后置声明改掉按钮、发送键、设置项和对话框按钮的观感。英文标题沿用历史措辞，
 不代表当前主题色；实际颜色仍全部来自 palette.css。文件后段的组件主题映射
 还会再覆盖一次，因此排查最终样式时要以文件末尾为准。 */
 
-.settings-save { border-color: var(--border-strong); background: var(--surface); color: var(--text); font-weight: var(--weight-medium); }
-.settings-save:hover:not(:disabled) { border-color: var(--border-hover); background: var(--surface-soft); color: var(--text); box-shadow: none; }
-.settings-save:disabled { background: var(--surface-soft); color: var(--faint); }
-.settings-add-button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 30px; flex: none; padding: 0 9px; border: 1px solid var(--border-strong); border-radius: var(--radius-control); background: var(--transparent); color: var(--muted); font-size: var(--text-label); white-space: nowrap; }
-.settings-add-button:hover { border-color: var(--border-hover); background: var(--surface-soft); color: var(--text); }
-.settings-add-button svg { width: var(--icon-sm); height: var(--icon-sm); }
 .row-actions .settings-outline.row-action { height: 30px; padding: 0 8px; border-color: var(--transparent); background: var(--transparent); color: var(--muted); font-size: var(--text-label); }
 .row-actions .settings-outline.row-action:hover { border-color: var(--border); background: var(--surface-soft); color: var(--text); }
 .send-button { background: var(--text); }
 .send-button:hover:not(:disabled) { background: var(--surface-active); }
-.dialog-footer .settings-save { border-color: var(--text); background: var(--text); color: var(--on-button); }
-.dialog-footer .settings-save:hover:not(:disabled) { background: var(--surface-active); border-color: var(--border-hover); color: var(--disabled-text); }
 
 .resource-delete { width: 28px; height: 28px; color: var(--faint); }
 .resource-delete:hover:not(:disabled) { color: var(--error); background: var(--error-soft); }
-
-.dialog-footer .settings-save { border-color: var(--border-strong); background: var(--surface); color: var(--text); font-weight: var(--weight-semibold); }
-.dialog-footer .settings-save:hover:not(:disabled) { border-color: var(--border-hover); background: var(--surface-soft); color: var(--text); }
 
 /* One shared dropdown control. Native <select> is intentionally never rendered. */
 /* 下拉控件完全自绘；触发器高度固定走 --control，菜单用 position:fixed 加
@@ -32,10 +20,10 @@ z-index 200，避免被设置卡片或对话框的 overflow 裁剪，定位由�
 支持描述行和禁用态，选中态只改文字色，不改变背景层级。 */
 
 .pi-select { position: relative; min-width: 0; width: 100%; }
-.pi-select-trigger { width: 100%; height: var(--control); display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: 0 var(--space-3); border: var(--field-border-width) solid var(--border-strong); border-radius: var(--radius-field); background: var(--surface); color: var(--text); font-size: var(--text-label); text-align: left; }
-.pi-select-trigger:hover:not(:disabled) { border-color: var(--border-hover); }
-.pi-select-trigger.is-open, .pi-select-trigger:focus-visible { border-color: var(--focus-color); box-shadow: none; outline: none; }
-.pi-select-trigger:disabled { background: var(--surface-soft); color: var(--faint); cursor: not-allowed; }
+.pi-select-trigger { width: 100%; height: var(--control); display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: 0 var(--space-3); border: var(--field-border-width) solid var(--border); border-radius: var(--radius-field); background: var(--field-bg); color: var(--text); font-size: var(--text-label); text-align: left; }
+.pi-select-trigger:hover:not(:disabled, .is-open, :focus-visible) { border-color: var(--border-hover); background: var(--field-hover-bg); }
+.pi-select-trigger.is-open, .pi-select-trigger:focus-visible { border-color: var(--focus-color); background: var(--field-focus-bg); box-shadow: none; outline: none; }
+.pi-select-trigger:disabled { border-color: var(--divider); background: var(--field-bg); color: var(--disabled-text); cursor: not-allowed; }
 .pi-select-leading { display: grid; place-items: center; flex: none; color: var(--faint); }
 .pi-select-leading svg { width: var(--icon-sm); height: var(--icon-sm); }
 .pi-select-value, .pi-select-placeholder { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -46,12 +34,9 @@ z-index 200，避免被设置卡片或对话框的 overflow 裁剪，定位由�
 .pi-select-option { width: 100%; min-height: 34px; display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: 6px var(--space-2); border-radius: var(--radius-inner); color: var(--text); text-align: left; font-size: var(--text-label); }
 .pi-select-option:hover:not(:disabled), .pi-select-option:focus-visible { background: var(--surface-hover); outline: none; }
 .pi-select-option.is-selected { color: var(--accent-foreground); }
-.pi-select-option > .pi-select-option-text { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-.pi-select-option-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pi-select-option > .pi-select-option-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pi-select-option small { color: var(--faint); font-size: var(--text-description); }
 .pi-select-option > svg { width: var(--icon-sm); height: var(--icon-sm); flex: none; }
-.pi-select-option:has(small) { align-items: flex-start; }
-.pi-select-option:has(small) > :is(.pi-select-leading, svg) { margin-top: 2px; }
 .pi-select-option:disabled { opacity: .45; cursor: not-allowed; }
 
 .settings-form-grid > .settings-field { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; color: var(--muted); font-size: var(--text-description); }
@@ -95,7 +80,6 @@ just-dropped 只有一次短动画，不改变最终布局。 */
 @keyframes drop-line { from { opacity: 0; transform: scaleX(.4); } to { opacity: 1; transform: scaleX(1); } }
 @keyframes row-settle { from { opacity: .55; transform: translateY(-2px); } to { opacity: 1; transform: translateY(0); } }
 
-
 .composer-context-group { display: flex; align-items: center; gap: var(--space-1); min-width: 0; min-height: var(--control-sm); }
 .workspace-choice { display: flex; align-items: center; flex: 0 1 auto; gap: 2px; width: auto; max-width: min(250px, 30vw); min-width: 0; height: var(--control-sm); padding: 0; border: 0; border-radius: var(--radius-control); background: var(--transparent); transition: background var(--transition); }
 .workspace-choice.has-selection { padding-right: 3px; background: var(--transparent); }
@@ -122,8 +106,6 @@ just-dropped 只有一次短动画，不改变最终布局。 */
   .composer-right { justify-content: flex-end; }
   .workspace-choice { max-width: min(270px, 56cqw); }
   .model-label { max-width: min(330px, 70cqw); }
-  .temporary-scroll { padding-inline: var(--space-4); }
-  .temporary-composer-dock { padding-inline: var(--space-4); }
 }
 
 @container main-pane (max-width: 460px) {
@@ -154,7 +136,6 @@ just-dropped 只有一次短动画，不改变最终布局。 */
 /* Selected models sit on the same full-width rhythm as the source rows below. */
 /* 第二次调整模型卡片：从双列卡片改成整行条目，与下方来源行共用 86–88px 的
 高度节奏；删除按钮默认隐藏、hover 或聚焦时出现，触屏不依赖 hover。 */
-
 
 /* Enabled models: responsive cards, grouped by provider when requested. */
 /* 这是模型卡片当前生效的最终形态：auto-fill 网格、最小 240px 列宽、纵向卡片，

@@ -362,45 +362,45 @@ try {
     return {
       headings: groups.map(group => group.querySelector('h2 [id], h2[id]').textContent),
       titleInset: rect(element.querySelector('h1')).left - card.left,
-      artInset: card.right - rect(art).right,
-      artSize: rect(art).width,
+      hasArt: Boolean(art),
       sectionsAligned: groups.every(group => Math.abs(rect(group.querySelector('h2')).left - innerLeft) < 1),
       labelsAligned: [...first.querySelectorAll('.general-setting-label')].every(label => Math.abs(rect(label).left - innerLeft) < 1),
-      optionsAligned: colors.length === 3 && corners.length === 4
-        && Math.abs(colors[0].left - corners[0].left) < 1 && Math.abs(colors.at(-1).right - corners.at(-1).right) < 1
-        && colors.every(box => Math.abs(box.width - colors[0].width) < 1 && Math.abs(box.height - corners[0].height) < 1),
+      optionsAligned: colors.length === 8 && corners.length === 4
+        && Math.abs(colors.at(-1).right - rect(first.querySelector('.general-radius-options')).right) < 1
+        && colors.every(box => Math.abs(box.width - colors[0].width) < 1 && Math.abs(box.height - colors[0].height) < 1),
       uniformGaps: groups.slice(1).every((group, i) => Math.abs(rect(group).top - rect(groups[i]).bottom - gap) < 1),
       equalChoices: choices.every(choice => Math.abs(choice.width - choices[0].width) < 1),
       insets, gap,
     };
   };
-  const assertGeneralLayout = async expectedArtSize => {
+  const assertGeneralLayout = async () => {
     const layout = await content.evaluate(generalLayout);
     assert.deepEqual(layout.headings, ['外观', '背景', '对话', '终端', '应用']);
-    assert.ok(Math.abs(layout.titleInset) < 1 && Math.abs(layout.artInset) < 1, JSON.stringify(layout));
-    assert.equal(layout.artSize, expectedArtSize, 'general settings artwork is rendered at its intended size');
+    assert.ok(Math.abs(layout.titleInset) < 1, JSON.stringify(layout));
+    assert.equal(layout.hasArt, false, 'settings titles have no decorative icon');
     assert.ok(layout.sectionsAligned && layout.labelsAligned && layout.optionsAligned && layout.uniformGaps
       && layout.equalChoices && Math.abs(layout.insets[0] - layout.insets[1]) < 1, JSON.stringify(layout));
     return layout;
   };
-  result.generalLayout = await assertGeneralLayout(40);
+  result.generalLayout = await assertGeneralLayout();
 
   const palette = group('外观').getByRole('radiogroup', { name: '强调色' });
-  assert.deepEqual(await palette.getByRole('radio').evaluateAll(radios => radios.map(radio => radio.value)), ['ocean', 'amber', 'berry']);
-  assert.ok(await palette.getByRole('radio', { name: '海蓝', exact: true }).isChecked());
+  assert.deepEqual(await palette.getByRole('radio').evaluateAll(radios => radios.map(radio => radio.value)), ['ocean', 'teal', 'jade', 'gold', 'amber', 'rose', 'berry', 'slate']);
+  assert.ok(await palette.getByRole('radio', { name: '电光蓝', exact: true }).isChecked());
   await palette.screenshot({ path: path.join(output, 'accent-options-light.png'), animations: 'disabled' });
-  for (const [name, id] of [['海蓝', 'ocean'], ['珊瑚', 'amber'], ['鸢尾', 'berry']]) {
+  for (const [name, id] of [['电光蓝', 'ocean'], ['珊瑚红', 'amber'], ['极光紫', 'berry']]) {
     await palette.getByText(name, { exact: true }).click();
     await preference('palette', id);
     assert.ok(await palette.locator(`input[value="${id}"]`).isChecked());
     assert.equal(await page.locator('html').getAttribute('data-palette'), id);
-    const thumbStroke = await content.locator('.general-tuning-accent').evaluate(thumb => getComputedStyle(thumb).stroke);
-    const selectedAccent = await content.locator('.theme-choice[aria-pressed="true"] .theme-choice-check')
-      .evaluate(check => getComputedStyle(check).backgroundColor);
-    assert.equal(thumbStroke, selectedAccent, `the tuning mark uses the selected ${name} accent`);
+    const check = content.locator('.theme-choice[aria-pressed="true"] .theme-choice-check');
+    assert.ok(await check.evaluate(node => {
+      const style = getComputedStyle(node);
+      return style.backgroundColor === style.borderTopColor && style.backgroundColor !== style.color;
+    }), `the selected ${name} theme check stays distinct from its fill`);
   }
   const corners = group('外观').getByRole('group', { name: '圆角风格' });
-  for (const [label, id] of [['柔和', 'soft'], ['直角', 'square'], ['紧凑', 'compact'], ['标准', 'standard']]) {
+  for (const [label, id] of [['柔和', 'soft'], ['圆润', 'rounded'], ['紧凑', 'compact'], ['标准', 'standard']]) {
     await corners.getByRole('button', { name: label, exact: true }).click();
     await preference('radiusStyle', id);
     assert.ok(await group('外观').evaluate(card =>
@@ -480,23 +480,23 @@ try {
   }));
   await capture('01c-general-terminal-preview');
   await disclosure('对话').click();
-  const segmentedLabels = ['强调色', '圆角风格', '工作步骤展示', '终端光标形状'];
+  const segmentedLabels = ['圆角风格', '阅读字号预设', '工作步骤展示', '终端光标形状'];
   for (const narrow of [false, true]) {
     if (narrow) await cdp.send('Emulation.setDeviceMetricsOverride', { width: 700, height: 760, deviceScaleFactor: 0, mobile: false });
-    const controls = await content.evaluate((element, labels) => labels.map(label => {
-      const control = element.querySelector(`.settings-segments[aria-label="${label}"]`);
-      const labelBox = control.closest('.general-setting-row').querySelector('.general-setting-label').getBoundingClientRect();
+    const controls = await content.evaluate((element, labels) => [...element.querySelectorAll('.preference-row .settings-segments')]
+      .filter(control => labels.includes(control.getAttribute('aria-label')) && control.offsetWidth).map(control => {
+      const label = control.getAttribute('aria-label');
+      const labelBox = control.closest('.preference-row').querySelector('.preference-row-copy').getBoundingClientRect();
       const box = control.getBoundingClientRect();
-      const options = Array.from(control.children, option => option.getBoundingClientRect());
+      const options = Array.from(control.querySelectorAll('button'), option => option.getBoundingClientRect());
       return {
-        label, width: box.width, right: box.right, stacked: box.top >= labelBox.bottom,
-        even: options.every(option => Math.abs(option.width - options[0].width) < 1 && option.top === options[0].top),
+        label, stacked: box.top >= labelBox.bottom,
+        fits: options.every(option => option.width >= 2 * option.height && option.top === options[0].top && option.right <= box.right),
       };
     }), segmentedLabels);
+    assert.ok(controls.length > 0);
     for (const control of controls) {
-      assert.ok(control.width > 0 && Math.abs(control.width - controls[0].width) < 1
-        && Math.abs(control.right - controls[0].right) < 1, `${control.label}: equal width and alignment`);
-      assert.ok(control.even && control.stacked === narrow, `${control.label}: equal options and responsive layout`);
+      assert.ok(control.fits && control.stacked === narrow, `${control.label}: content-sized options and responsive layout`);
     }
   }
   await cdp.send('Emulation.clearDeviceMetricsOverride');
@@ -590,7 +590,7 @@ try {
     return layout;
   };
   await cdp.send('Emulation.setDeviceMetricsOverride', { width: 720, height: 760, deviceScaleFactor: 0, mobile: false });
-  result.generalLayoutNarrow = await assertGeneralLayout(36);
+  result.generalLayoutNarrow = await assertGeneralLayout();
   result.rangeLayoutNarrow = await assertRangeLayout(1);
   await backgroundSummary.click();
   await assertCollapsedBackgroundHover(group('背景'), backgroundSummary, 'narrow');
@@ -598,7 +598,7 @@ try {
   await slider.waitFor();
   await cdp.send('Emulation.clearDeviceMetricsOverride');
   await resize(1440, 920);
-  await palette.getByText('海蓝', { exact: true }).click();
+  await palette.getByText('电光蓝', { exact: true }).click();
   result.rangeLayoutWide = await assertRangeLayout(2);
   await slider.press('End');
   await preference('backgroundOpacity', 100);

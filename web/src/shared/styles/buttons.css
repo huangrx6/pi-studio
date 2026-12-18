@@ -1,0 +1,92 @@
+/* Shared actions. Containers can adjust density without changing interaction states. */
+:is(
+  .primary-button, .settings-save, .settings-add-button, .spatial-primary-btn, .confirm-accept,
+  .secondary-button, .settings-outline, .settings-mini-button, .spatial-secondary-btn, .confirm-cancel
+) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  box-sizing: border-box;
+  flex: none;
+  height: var(--control);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  font-size: var(--text-label);
+  font-weight: var(--weight-medium);
+  line-height: 1;
+  white-space: nowrap;
+  transition: background-color var(--motion-press), border-color var(--motion-press), color var(--motion-press);
+
+  & > svg {
+    width: var(--icon-sm);
+    height: var(--icon-sm);
+    flex: none;
+  }
+
+  &:enabled:active {
+    opacity: 1;
+    transition-duration: 0ms;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-color);
+    outline-offset: 2px;
+  }
+
+  &:disabled {
+    border-color: var(--divider);
+    background: var(--surface-soft);
+    color: var(--button-disabled-text);
+    opacity: 1;
+  }
+}
+
+:is(.primary-button, .settings-save, .settings-add-button, .spatial-primary-btn, .confirm-accept):where(:not(.danger-button)) {
+  background: var(--button-bg);
+  border-color: var(--button-border);
+  color: var(--on-button);
+
+  &:enabled:hover { background: var(--button-hover); }
+  &:enabled:active { background: var(--button-pressed); }
+}
+
+:is(.secondary-button, .settings-outline, .settings-mini-button, .spatial-secondary-btn, .confirm-cancel):where(:not(.danger-button)) {
+  background: var(--control-bg);
+  color: var(--button-secondary-text);
+
+  &:enabled:is(:hover, :active) {
+    border-color: var(--border-hover);
+    background: var(--control-hover-bg);
+    color: var(--text);
+  }
+
+  &:enabled:active { background: var(--control-pressed-bg); }
+
+  &.is-accent:enabled {
+    background: var(--button-tint);
+    border-color: var(--button-tint-border);
+    color: var(--accent);
+
+    &:hover {
+      background: var(--button-tint-hover);
+      border-color: var(--button-tint-border-hover);
+    }
+    &:active { background: var(--button-tint-pressed); }
+  }
+
+  &.is-danger:enabled:is(:hover, :active) {
+    border-color: var(--error-border);
+    background: var(--error-soft);
+    color: var(--error);
+  }
+
+  &.is-danger:enabled:active { background: var(--error-pressed-bg); }
+}
+
+:is(.icon-button, .text-button, .settings-text-button):enabled:active:not(.danger-button, .is-danger, .is-danger-hover, .is-active, [aria-pressed="true"]) {
+  background: var(--control-pressed-bg);
+  opacity: 1;
+  transition-duration: 0ms;
+}

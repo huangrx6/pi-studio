@@ -3,33 +3,6 @@
   font-weight: var(--weight-semibold);
 }
 
-.settings-navigation .settings-navigation-search {
-  height: var(--settings-control-height);
-  margin: 0;
-  padding-inline: var(--space-2);
-  gap: var(--settings-field-gap);
-  background: var(--surface);
-  -webkit-app-region: no-drag;
-}
-
-.settings-navigation-search > svg {
-  flex: none;
-  width: var(--icon-sm);
-  height: var(--icon-sm);
-}
-
-.settings-navigation-search input[type="search"] {
-  min-width: 0;
-  height: 100%;
-  padding: 0;
-  border: 0;
-  color: var(--text);
-  background: transparent;
-  font: var(--font-label);
-}
-
-.settings-navigation-search input::-webkit-search-cancel-button { -webkit-appearance: none; }
-
 .settings-navigation .settings-navigation-pages {
   flex: 1;
   min-height: 0;
@@ -68,16 +41,9 @@
 .settings-navigation .settings-nav-row > svg {
   width: var(--icon-md);
   height: var(--icon-md);
-  stroke-width: 1.8;
 }
 
 .settings-navigation .settings-nav-row > span { min-width: 0; overflow-wrap: anywhere; }
-.settings-navigation .settings-navigation-empty {
-  margin: var(--space-3) var(--space-2);
-  color: var(--muted);
-  font: var(--font-description);
-}
-
 .settings-navigation:focus { outline: none; }
 .shell-sidebar .settings-navigation .settings-nav-row:focus-visible {
   outline: none;

@@ -1,0 +1,106 @@
+.plans-manage-section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+}
+.plans-next, .plan-ticket-cta-row, .plan-ticket-time, .plan-ticket-cta-row button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font: var(--font-description);
+}
+.plans-next {
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  background: var(--surface-raised);
+  border-radius: var(--radius-card);
+  color: var(--muted);
+  text-align: left;
+}
+.plans-next strong { min-width: 0; flex: 1; color: var(--text); font: var(--font-label); }
+.plans-next > svg:first-child, .plans-next:hover strong { color: var(--accent); }
+.plans-next time { color: var(--text-2); font-variant-numeric: tabular-nums; }
+.plans-next span:last-of-type { color: var(--muted); }
+.plans-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(345px, 100%), 1fr));
+  gap: var(--space-3);
+}
+.plan-ticket-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  background: var(--surface-raised);
+  border-radius: var(--radius-card);
+  border: 1px solid var(--border);
+  transition: border-color var(--transition-fast), background-color var(--transition-fast);
+}
+.plans-card-grid .plan-ticket-card:has(.plan-ticket-head-hit:hover) { border-color: var(--border-hover); }
+.plans-card-grid .plan-ticket-card[data-selected=true] {
+  background: var(--accent-tint);
+  border-color: var(--accent-soft-border);
+}
+.plan-ticket-head-hit {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  text-align: start;
+  border-radius: inherit;
+}
+.plan-ticket-identity {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  color: var(--muted);
+  font: var(--font-description);
+}
+.plan-ticket-identity strong { color: var(--text); font: var(--font-item); }
+.plan-ticket-prompt {
+  grid-column: 1 / -1;
+  color: var(--text-2);
+  font: var(--font-label);
+}
+.plans-next strong, .plan-ticket-identity > *, .plan-ticket-prompt, .plan-ticket-time span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.plan-ticket-cta-row {
+  margin-inline: var(--space-4);
+  padding-block: var(--space-2);
+  border-top: 1px solid var(--divider);
+  color: var(--muted);
+  gap: var(--space-1);
+}
+.plan-ticket-time { min-width: 0; margin-right: auto; font-variant-numeric: tabular-nums; }
+.plan-ticket-time svg { flex: none; }
+.plan-ticket-cta-row button {
+  flex: none;
+  height: var(--control-sm);
+  padding-inline: var(--space-2);
+  color: var(--text-2);
+  border-radius: var(--radius-control);
+}
+.plan-ticket-cta-row button:hover:enabled { background: var(--surface-hover); color: var(--text); }
+.plan-ticket-cta-row .plan-ticket-cta:not(.is-warning, .is-stop):hover:enabled { color: var(--accent); }
+.plan-ticket-cta-row .is-stop { color: var(--error); }
+.plan-ticket-more { margin-inline-end: calc(-1 * var(--space-2)); }
+@container plans (min-width: 761px) {
+  .plans-next {
+    padding-block: var(--space-2);
+    background: var(--library-wash);
+  }
+  .plans-next::after {
+    content: '';
+    flex: none;
+    width: 84px;
+    height: 52px;
+    background: var(--plan-print) center / contain no-repeat;
+  }
+  .plans-next > svg:last-child { order: 1; }
+}
+@container plans (max-width: 540px) {
+  .plans-next { gap: var(--space-2); padding-inline: var(--space-3); }
+  .plans-next span:last-of-type { display: none; }
+}

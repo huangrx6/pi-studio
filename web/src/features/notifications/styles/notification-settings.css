@@ -6,24 +6,25 @@
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: var(--space-3) var(--space-4);
-  padding: var(--space-4) var(--space-5);
-  border: 1px solid var(--warning-border);
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-3) var(--settings-group-inset);
+  border: 1px solid var(--settings-border);
   border-radius: var(--radius-card);
-  background: var(--warning-soft);
+  background: var(--settings-card-bg);
 }
 .nf-permission-copy {
   display: flex;
   align-items: flex-start;
-  gap: var(--space-3);
+  gap: var(--space-2);
   flex: 1 1 240px;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 .nf-permission-copy > svg {
   flex: none;
   width: var(--icon-md);
   height: var(--icon-md);
-  margin-top: 2px;
+  margin-top: 1px;
   color: var(--warning);
 }
 .nf-permission-copy strong {
@@ -36,32 +37,27 @@
   color: var(--muted);
   font: var(--font-description);
 }
-.nf-system-btn {
+.nf-permission-link {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
   flex: none;
+  margin-inline-start: auto;
+  padding: var(--space-1) 0;
+  font: var(--font-label);
+  color: var(--accent);
 }
-.nf-system-btn > svg {
+.nf-permission-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.nf-permission-link svg {
   width: var(--icon-sm);
   height: var(--icon-sm);
 }
 
 /* 顶部快捷状态栏 */
-.nf-command-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: var(--space-3) var(--space-4);
-  padding: var(--space-3) var(--space-5);
-  border-color: var(--border);
-}
 .nf-command-lead {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  flex: 1 1 200px;
   min-width: 0;
 }
 .nf-live-dot {
@@ -77,12 +73,6 @@
 .nf-live-dot.is-quiet {
   background: var(--warning);
 }
-.nf-command-lead strong {
-  flex: none;
-  color: var(--text);
-  font: var(--weight-semibold) var(--text-label)/var(--leading-tight) var(--font);
-  white-space: nowrap;
-}
 .nf-command-lead span:last-child {
   min-width: 0;
   overflow: hidden;
@@ -94,63 +84,11 @@
 .nf-command-actions {
   display: flex;
   align-items: center;
-  flex: none;
+  max-width: 100%;
   flex-wrap: wrap;
-  gap: var(--space-1);
-}
-.nf-command-actions > button {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-}
-.nf-command-actions > button svg {
-  width: var(--icon-sm);
-  height: var(--icon-sm);
-  flex: none;
-}
-.nf-command-actions > .settings-save {
-  margin-inline-start: var(--space-1);
-}
-
-.nf-ghost-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
   gap: var(--space-2);
-  box-sizing: border-box;
-  height: var(--control-sm);
-  min-height: var(--control-sm);
-  padding: 0 var(--space-3);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-control);
-  background: var(--control-bg);
-  color: var(--text);
-  font-size: var(--text-label);
-  font-weight: var(--weight-medium);
-  line-height: 1;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background-color var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast);
 }
-.nf-ghost-btn > svg {
-  width: var(--icon-sm);
-  height: var(--icon-sm);
-  flex: none;
-}
-.nf-ghost-btn:hover:not(:disabled) {
-  border-color: var(--border-hover);
-  background: var(--control-hover-bg);
-  color: var(--text);
-}
-.nf-ghost-btn.is-danger:hover:not(:disabled) {
-  border-color: var(--error-border);
-  background: var(--error-soft);
-  color: var(--error);
-}
-.nf-ghost-btn:disabled {
-  color: var(--disabled-text);
-  cursor: not-allowed;
-}
+.nf-command-actions button[aria-disabled=true] { cursor: wait; }
 
 /* 行内图标标题与控件组合 */
 .nf-row-title {
@@ -213,11 +151,6 @@
   font: var(--font-label);
   color: var(--text);
 }
-.nf-machines-copy p {
-  margin: var(--space-1) 0 0;
-  font: var(--font-description);
-  color: var(--muted);
-}
 .nf-machines-meta {
   display: inline-flex;
   align-items: center;
@@ -276,7 +209,7 @@
 
 /* 音效选择 + 试听按钮 */
 .nf-sound-control {
-  min-width: min(296px, 100%);
+  width: 324px;
 }
 .nf-sound-picker {
   display: flex;
@@ -286,9 +219,11 @@
 }
 .nf-sound-picker > .pi-select {
   flex: 1 1 auto;
-  min-width: 180px;
+  min-width: 0;
 }
-.nf-preview-btn {
+.settings-content .nf-preview-btn {
+  height: var(--settings-control-height);
+  border-radius: var(--radius-field);
   flex: none;
   white-space: nowrap;
 }
@@ -332,22 +267,6 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-}
-.nf-history-empty {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-2);
-  padding: var(--space-5) var(--space-3);
-  border-top: 1px solid var(--divider);
-  color: var(--muted);
-  font: var(--font-description);
-}
-.nf-history-empty > svg {
-  width: var(--icon-sm);
-  height: var(--icon-sm);
-  color: var(--faint);
-  flex: none;
 }
 .nf-history-list {
   margin: 0;
@@ -438,7 +357,10 @@
 }
 
 @container settings-preferences (max-width: 560px) {
-  .nf-sound-control { min-width: 0; width: 100%; }
+  .nf-settings .preference-row:has(.nf-sound-control, .nf-threshold-field) { grid-template-columns: minmax(0, 1fr); }
+  .nf-settings .nf-sound-control { width: 100%; justify-self: stretch; }
+  .nf-settings .preference-row:has(.nf-threshold-field) .preference-row-control { justify-content: flex-start; }
+  .nf-inline-control { justify-content: flex-start; }
   .nf-history-btn { grid-template-columns: auto minmax(0, 1fr) auto; }
   .nf-history-arrow { display: none; }
 }

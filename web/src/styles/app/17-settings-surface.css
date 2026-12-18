@@ -40,7 +40,15 @@
   font-variant-numeric: tabular-nums;
 }
 
-.settings-page-frame { gap: var(--settings-section-gap); }
+/* Keep settings spacing local to the desktop preferences, including nested panels. */
+.settings-page-frame {
+  --settings-group-gap: var(--space-4);
+  --settings-section-gap: var(--settings-group-gap);
+  --settings-panel-padding: var(--space-4);
+  --settings-row-padding-x: var(--settings-panel-padding);
+  --settings-group-inset: var(--settings-row-padding-x);
+  gap: var(--settings-section-gap);
+}
 
 :where(.settings-content) :where(p, small, .settings-help) {
   font-size: var(--text-description);
@@ -68,7 +76,7 @@
 .settings-card {
   margin-bottom: 0;
   padding: var(--settings-panel-padding);
-  border: 1px solid var(--border);
+  border: 1px solid var(--studio-panel-border);
   border-radius: var(--radius-card);
   background: var(--surface);
 }
@@ -92,20 +100,20 @@
 
 /* Resource rows and cards use the same content edges as preference groups. */
 .settings-content .mcp-server-list {
-  border-color: var(--border);
+  border-color: var(--studio-panel-border);
   border-radius: var(--radius-card);
   background: var(--surface);
 }
 
 .settings-content .settings-resource-card {
-  border-color: var(--border);
+  border-color: var(--studio-panel-border);
   border-radius: var(--radius-card);
   background: var(--surface);
   box-shadow: none;
 }
 
 .settings-content .settings-resource-card:hover {
-  border-color: var(--border);
+  border-color: var(--studio-panel-border);
   background: var(--surface);
   box-shadow: none;
   transform: none;
@@ -139,46 +147,23 @@
 .settings-content .pi-select-trigger {
   padding-inline: var(--space-3);
   border-color: var(--border);
-  background: var(--surface);
-}
-
-.settings-content :is(.settings-preference-card, .settings-card, .settings-dialog, .detail-dialog, .pi-side-drawer) :is(
-  input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"], [type="hidden"]),
-  textarea,
-  select,
-  .pi-select-trigger,
-  .settings-stepper
-) {
-  border-color: var(--border);
-  background: var(--surface-canvas);
-}
-
-.settings-content :is(.settings-preference-card, .settings-card, .settings-dialog, .detail-dialog, .pi-side-drawer) .pi-select-trigger:hover:not(:disabled),
-.settings-content :is(.settings-preference-card, .settings-card, .settings-dialog, .detail-dialog, .pi-side-drawer) .pi-select-trigger.is-open,
-.settings-content :is(.settings-preference-card, .settings-card, .settings-dialog, .detail-dialog, .pi-side-drawer) .pi-select-trigger:focus-visible {
-  border-color: var(--focus-color);
-  background: var(--surface-canvas);
-}
-
-.settings-content :is(.settings-preference-card, .settings-card, .settings-dialog, .detail-dialog, .pi-side-drawer) :is(.settings-outline, .secondary-button) {
-  border-color: var(--border-strong);
-  background: var(--control-bg);
+  background: var(--field-bg);
 }
 
 :root[data-theme="dark"] .settings-content :is(.settings-preference-card, .settings-card, .settings-dialog, .detail-dialog, .pi-side-drawer) :is(.settings-segments, .settings-tabs) {
-  border-color: var(--border);
-  background: var(--surface-canvas);
+  border-color: var(--divider);
+  background: var(--surface-inset);
 }
 
-.settings-content .pi-select-trigger:hover:not(:disabled) {
-  border-color: var(--focus-color);
-  background: var(--surface);
+.settings-content .pi-select-trigger:hover:not(:disabled, .is-open, :focus-visible) {
+  border-color: var(--border-hover);
+  background: var(--field-hover-bg);
 }
 
 .settings-content .pi-select-trigger.is-open,
 .settings-content .pi-select-trigger:focus-visible {
   border-color: var(--focus-color);
-  background: var(--surface);
+  background: var(--field-focus-bg);
   box-shadow: none;
 }
 
@@ -188,71 +173,17 @@
   background: var(--dialog-surface);
 }
 
-.settings-content :is(.settings-save, .primary-button, .settings-page-header .settings-add-button) {
+.settings-content :is(.settings-add-button, .settings-outline, .primary-button, .secondary-button, .settings-save, .settings-mini-button) {
   min-height: var(--control-sm);
   height: auto;
-  gap: var(--space-2);
   padding: var(--space-1) var(--space-3);
-  border-width: 1px;
-  border-style: solid;
-  border-radius: var(--radius-button);
-  font-size: var(--text-label);
-  font-weight: var(--weight-medium);
-  line-height: 1;
-  box-shadow: none;
 }
-
-.settings-content :is(.settings-save, .primary-button, .settings-page-header .settings-add-button):where(:not(.danger-button)) {
-  border-color: var(--button-bg);
-  background: var(--button-bg);
-  color: var(--on-button);
-}
-
-.settings-content :is(.settings-save, .primary-button, .settings-page-header .settings-add-button):hover:not(:disabled, .danger-button) {
-  border-color: var(--button-bg);
-  background: var(--button-bg);
-  color: var(--on-button);
-  filter: brightness(1.08);
-}
-
-.settings-content :is(.settings-save, .primary-button, .settings-page-header .settings-add-button):disabled {
-  border-color: var(--divider);
-  background: var(--surface-raised);
-  color: var(--disabled-text);
-  opacity: 1;
-}
-
-/* Secondary actions use crisp compact toolbar proportions with a subtle lifted fill so they balance next to solid primary buttons. */
-.settings-content :is(.settings-add-button, .settings-outline, .secondary-button, .settings-mini-button) {
-  min-height: var(--control-sm);
-  height: auto;
-  gap: var(--space-2);
-  padding: var(--space-1) var(--space-3);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-control);
-  background: var(--control-bg);
-  color: var(--text-2);
-  font-size: var(--text-label);
-  font-weight: var(--weight-medium);
-  line-height: 1;
-  box-shadow: none;
-}
-
-.settings-content :is(.settings-outline, .secondary-button, .settings-mini-button):hover:not(:disabled) {
-  border-color: var(--border-hover);
-  background: var(--control-hover-bg);
-  color: var(--text);
-}
-
-.settings-content .settings-mini-button:hover:not(:disabled) { color: var(--text); }
 
 .settings-content .icon-button {
   width: var(--settings-icon-hit);
   height: var(--settings-icon-hit);
   border-radius: var(--radius-control);
 }
-
-.settings-content .icon-button:hover:not(:disabled) { background: var(--surface-hover); }
 
 .settings-content .icon-button.is-active {
   background: var(--settings-selected-bg);
@@ -261,21 +192,6 @@
 }
 
 .settings-content input[type="checkbox"] { width: 16px; height: 16px; border-radius: var(--radius-tag); }
-
-.settings-content :is(
-  .settings-save,
-  .primary-button,
-  .settings-add-button,
-  .settings-outline,
-  .secondary-button,
-  .settings-mini-button
-) {
-  transition:
-    background-color var(--transition-fast),
-    border-color var(--transition-fast),
-    color var(--transition-fast),
-    opacity var(--motion-press);
-}
 
 .settings-overlay .switch {
   position: relative;
@@ -318,7 +234,7 @@
 }
 .settings-preference-card {
   min-width: 0;
-  border: 1px solid var(--border);
+  border: 1px solid var(--studio-panel-border);
   border-radius: var(--radius-card);
   background: var(--settings-card-bg);
   box-shadow: var(--settings-card-shadow);
@@ -384,15 +300,10 @@
   place-items: center;
   min-height: 156px;
   padding: var(--space-6);
-  border: 1px solid var(--border);
+  border: 1px solid var(--studio-panel-border);
   border-radius: var(--radius-card);
   background: var(--settings-card-bg);
   box-shadow: var(--settings-card-shadow);
-}
-
-.settings-loading-panel .loading-state,
-.settings-loading-card .loading-state {
-  animation: loading-appear var(--motion-expand) var(--loading-delay) backwards;
 }
 
 .settings-load-error {
@@ -402,7 +313,7 @@
   flex-wrap: wrap;
   gap: var(--space-3);
   padding: var(--space-4) var(--space-5);
-  border: 1px solid var(--border);
+  border: 1px solid var(--studio-panel-border);
   border-radius: var(--radius-card);
   background: var(--settings-card-bg);
   box-shadow: var(--settings-card-shadow);
@@ -419,17 +330,15 @@
   .settings-page-frame,
   .plugin-workspace-panel,
   .agents-workspace-panel,
-  .settings-async-ready,
-  .settings-loading-panel .loading-state,
-  .settings-loading-card .loading-state { animation: none; }
+  .settings-async-ready { animation: none; }
 }
 
-.settings-overlay :is(button, a, summary, [role="radio"]):focus-visible {
+:where(.settings-overlay) :where(button, a, summary, [role="radio"]):focus-visible {
   outline: 1.5px solid var(--focus-color);
   outline-offset: -1.5px;
 }
 
-.settings-overlay :is(.primary-button, [role="switch"]):focus-visible {
+.settings-overlay [role="switch"]:focus-visible {
   outline: 1.5px solid var(--focus-color);
   outline-offset: 1px;
 }

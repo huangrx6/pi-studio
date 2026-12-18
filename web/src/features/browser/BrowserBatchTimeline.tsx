@@ -1,3 +1,4 @@
+import { LoadingState } from '../../shared/ui/LoadingState';
 import { useEffect, useState } from 'react';
 import { ChevronRight, X } from 'lucide-react';
 import { Select } from '../../shared/ui/Select';
@@ -204,7 +205,7 @@ export function BrowserBatchTimeline({ id, state, loading, onClose }: {
     {current ? <>
       <div className="browser-timeline-picker">
         <span>操作批次</span>
-        <Select label="操作批次" matchTriggerWidth menuClassName="browser-timeline-picker-menu"
+        <Select label="操作批次" menuClassName="browser-timeline-picker-menu"
           value={String(current.id)} onChange={value => select(Number(value))}
           options={batches.map(batch => ({
             value: String(batch.id),
@@ -221,8 +222,9 @@ export function BrowserBatchTimeline({ id, state, loading, onClose }: {
       <ol className="browser-timeline-steps" aria-label="操作步骤" key={current.id}>
         {current.steps.map(step => <TimelineStep key={step.step} step={step} />)}
       </ol>
-    </> : <p className="browser-timeline-empty" role="status">
-      {state?.error ? '暂时无法读取操作记录' : loading ? '正在读取操作记录…' : '此标签页暂无批量操作'}
+    </> : loading && !state?.error ? <LoadingState className="browser-timeline-empty" variant="section">正在读取操作记录…</LoadingState>
+      : <p className="browser-timeline-empty" role="status">
+      {state?.error ? '暂时无法读取操作记录' : '此标签页暂无批量操作'}
     </p>}
   </aside>;
 }

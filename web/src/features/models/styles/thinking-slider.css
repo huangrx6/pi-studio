@@ -174,13 +174,13 @@
 }
 
 .thinking-band-tick.is-passed {
-  background: var(--on-button);
+  background: var(--on-accent);
   opacity: 0.48;
 }
 
 .thinking-band-tick.is-current {
   height: 9px;
-  background: var(--on-button);
+  background: var(--on-accent);
   opacity: 0.92;
 }
 

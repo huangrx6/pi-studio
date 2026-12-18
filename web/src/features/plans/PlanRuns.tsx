@@ -1,11 +1,12 @@
+import { TabIndicator } from '../../shared/ui/TabIndicator';
+import { changePanelSelection } from '../../shared/lib/studio-transition';
 import { FileName, PathLabel } from '../../shared/files/PathLabel';
 import { PageLoading } from '../../shared/ui/PageLoading';
 import { FeatureEmptyState } from '../../shared/ui/StudioArtwork';
 import {
   Activity,
   AlertTriangle,
-  ArrowUpRight,
-  CalendarDays,
+  Calendar,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -16,24 +17,22 @@ import {
   FolderOpen,
   Paperclip,
   Plus,
-  Search,
   ShieldAlert,
   ShieldCheck,
   Square,
   Trash2,
-  X,
 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
 import { errorText } from '../../shared/lib/error-text';
 import { LoadingState } from '../../shared/ui/LoadingState';
 import { useToast } from '../../shared/ui/Toast';
 import { Accordion } from '../../shared/ui/Accordion';
-import { DrawerTools, SideDrawer } from '../../shared/ui/SideDrawer';
+import { SideDrawer } from '../../shared/ui/SideDrawer';
 import { Markdown } from '../../shared/markdown/Markdown';
 import { SettingsEmptyState } from '../../shared/settings/SettingsEmptyState';
-import { PlanStageFrame, PlanWorkspaceShell } from './PlansStage';
+import { PlanFilters, PlanStageFrame, PlanWorkspaceShell } from './PlansStage';
 import type { PlanCursor, PlanHistory, PlanRun, PlanRunActionRecord, PlanRunDetails } from '../../types/plans';
-import { runStatus, stamp } from './plan-display';
+import { dayLabel, runStatus, stamp, timeLabel } from './plan-display';
 import {
   ACTION_STATUS_LABELS,
   RUN_STATUS_FILTERS,
@@ -78,6 +77,7 @@ export function PlanRuns({
   const toast = useToast();
   const [pages, setPages] = useState<PlanCursor[]>([]);
   const [data, setData] = useState<PlanHistory | null>(null);
+  const [loadedFor, setLoadedFor] = useState({ filter, cursor: undefined as PlanCursor | undefined });
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
   const [statusFilter, setStatusFilter] = useState<PlanRunStatusFilter>('all');
@@ -86,19 +86,25 @@ export function PlanRuns({
   const [drawerTab, setDrawerTab] = useState<DrawerTab>('report');
   const [auditFilter, setAuditFilter] = useState<AuditFilter>('all');
   const [details, setDetails] = useState<PlanRunDetails | null>(null);
-  const [detailsLoading, setDetailsLoading] = useState(false);
   const [detailsError, setDetailsError] = useState('');
   const [copied, setCopied] = useState(false);
   const [nowTick, setNowTick] = useState(() => Date.now());
-  const drawerCloseRef = useRef<HTMLButtonElement>(null);
 
-  const cursor = pages.at(-1);
+  const cursor = loadedFor.filter === filter ? pages.at(-1) : undefined;
+  const paging = loadedFor.filter !== filter || loadedFor.cursor !== cursor;
+  useLayoutEffect(() => {
+    setPages([]);
+    setDrawerRunId('');
+    setStatusFilter('all');
+    setQuery('');
+  }, [filter]);
 
   useEffect(() => {
     let live = true;
     void window.piApi.planHistory(cursor, filter || undefined).then((result) => {
       if (live) {
         setData(result);
+        setLoadedFor({ filter, cursor });
         setError('');
       }
     }).catch((cause) => {
@@ -126,12 +132,11 @@ export function PlanRuns({
     }
   }, [drawerRunId, selectedRun]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    setCopied(false);
+    setDetailsError('');
     setDrawerTab('report');
     setAuditFilter('all');
-    if (drawerRunId) {
-      drawerCloseRef.current?.focus({ preventScroll: true });
-    }
   }, [drawerRunId]);
 
   const hasLiveRun = useMemo(
@@ -152,21 +157,16 @@ export function PlanRuns({
       return;
     }
     let live = true;
-    setDetailsLoading(true);
     setDetailsError('');
     const fetcher = typeof window.piApi.planRunDetails === 'function'
       ? window.piApi.planRunDetails(selectedRun.id)
       : Promise.resolve<PlanRunDetails>({ run: selectedRun, report: selectedRun.detail || '', meta: null, actions: [] });
     void fetcher.then((result) => {
-      if (live) {
-        setDetails(result);
-        setDetailsLoading(false);
-      }
+      if (live) setDetails(result);
     }).catch((cause) => {
       if (live) {
         setDetails({ run: selectedRun, report: selectedRun.detail || '', meta: null, actions: [] });
         setDetailsError(errorText(cause));
-        setDetailsLoading(false);
       }
     });
     return () => { live = false; };
@@ -205,7 +205,6 @@ export function PlanRuns({
     return (
       <PlanWorkspaceShell
         title="运行记录"
-        subtitle="点击任意记录在侧滑抽屉中查阅完整 Markdown 报告、产出文件与外部动作审计"
         actions={filterControl}
       >
         <div className="plans-notice" role="alert">
@@ -222,12 +221,12 @@ export function PlanRuns({
   }
   if (!items.length && !filter) {
     return (
-      <PlanStageFrame>
-        <FeatureEmptyState scene="runs" title="每一次运转，都会在此留痕">
-          {onBackToPlans && <button type="button" className="ps-cta-glass" onClick={onBackToPlans}>
-            <CalendarDays aria-hidden="true" />查看执行日程
+      <PlanStageFrame title="运行记录">
+        <FeatureEmptyState heading="h2" scene="runs" title="每一次运转，都会在此留痕">
+          {onBackToPlans && <button type="button" className="secondary-button" onClick={onBackToPlans}>
+            <Calendar aria-hidden="true" />查看执行日程
           </button>}
-          {onCreatePlan && <button type="button" className="ps-cta-glass" data-secondary onClick={onCreatePlan}>
+          {onCreatePlan && <button type="button" className="secondary-button" data-secondary onClick={onCreatePlan}>
             <Plus aria-hidden="true" />新建计划
           </button>}
         </FeatureEmptyState>
@@ -237,7 +236,7 @@ export function PlanRuns({
 
   const matchedDetails = details && selectedRun && details.run.id === selectedRun.id ? details : null;
   const activeRun = matchedDetails ? matchedDetails.run : selectedRun;
-  const activeReport = matchedDetails ? matchedDetails.report : (selectedRun?.detail || '');
+  const activeReport = matchedDetails?.report || '';
   const activeActions = matchedDetails ? matchedDetails.actions : [];
   const actionSummary = summarizeActionCounts(activeActions);
   const isLiveSelected = activeRun?.status === 'running' || activeRun?.status === 'queued';
@@ -249,52 +248,21 @@ export function PlanRuns({
   const canNext = selectedIndex >= 0 && selectedIndex < filteredItems.length - 1;
 
   const drawerNode = activeRun ? (
-    <SideDrawer customHeader
+    <SideDrawer title={activeRun.name} icon={Calendar} closeLabel="关闭运行详情" itemKey={activeRun.id}
+      layout="list"
       label={`${activeRun.name} 运行详情`}
-      size="lg"
       className="plan-run-drawer"
       onClose={() => setDrawerRunId('')}
     >
       {({ requestClose }) => (
         <>
           <header className="plan-run-drawer-header">
-            <div className="plan-run-drawer-topbar" data-panel-bar>
-              <div className="plan-run-drawer-title-row">
-                <span className="plan-run-drawer-icon" aria-hidden="true"><CalendarDays /></span>
-                <div className="plan-run-drawer-name-line">
-                  <h2>{activeRun.name}</h2>
-                  <span className={`plan-state state-${activeRun.status}`}>{runStatus[activeRun.status]}</span>
-                </div>
-              </div>
-              <DrawerTools />
-              <button
-                ref={drawerCloseRef}
-                type="button"
-                className="icon-button"
-                aria-label="关闭运行详情"
-                title="关闭（Esc）"
-                onClick={() => requestClose()}
-              >
-                <X />
-              </button>
-            </div>
             <div className="plan-run-detail-sub">
-              <span>{activeRun.projectCwd ? workspaceName(activeRun.projectCwd) : '独立计划'}</span>
-              <span>·</span>
+              <span className={`plan-state state-${activeRun.status}`}>{runStatus[activeRun.status]}</span>
+              <time>{stamp(activeRun.startedAt ?? activeRun.dueAt)}</time>
               <span>{activeRun.trigger === 'manual' ? '手动运行' : '定时执行'}</span>
-              <span>·</span>
-              <span>{activeRun.startedAt ? stamp(activeRun.startedAt) : stamp(activeRun.dueAt)}</span>
-              {activeRun.startedAt && (
-                <>
-                  <span>·</span>
-                  <span>耗时 {formatRunDuration(activeRun.startedAt, activeRun.finishedAt, nowTick)}</span>
-                </>
-              )}
-              {activeRun.modelRef && (
-                <>
-                  <span>·</span>
-                  <span className="plan-run-meta-mono">{activeRun.modelRef}</span>
-                </>
+              {activeRun.startedAt != null && (
+                <span><Clock size={13} />{formatRunDuration(activeRun.startedAt, activeRun.finishedAt, nowTick)}</span>
               )}
             </div>
 
@@ -321,20 +289,20 @@ export function PlanRuns({
               {!isLiveSelected && onDelete && (
                 <button
                   type="button"
-                  className="secondary-button is-danger"
+                  className="icon-button is-danger-hover" title="删除记录" aria-label="删除记录"
                   onClick={() => void handleDeleteRun(activeRun, () => requestClose())}
                 >
-                  <Trash2 size={13} />删除记录
+                  <Trash2 size={14} />
                 </button>
               )}
             </div>
 
-            <div className="plan-run-drawer-tabs" role="tablist" aria-label="运行详情视图">
+            <div className="plan-run-drawer-tabs panel-tabs" role="tablist" aria-label="运行详情视图">
               <button
                 type="button"
                 role="tab"
                 aria-selected={drawerTab === 'report'}
-                onClick={() => setDrawerTab('report')}
+                onClick={() => changePanelSelection(drawerTab, 'report', setDrawerTab)}
               >
                 <FileText size={14} aria-hidden="true" />
                 <span>执行报告</span>
@@ -346,7 +314,7 @@ export function PlanRuns({
                 type="button"
                 role="tab"
                 aria-selected={drawerTab === 'audit'}
-                onClick={() => setDrawerTab('audit')}
+                onClick={() => changePanelSelection(drawerTab, 'audit', setDrawerTab)}
               >
                 <ShieldAlert size={14} aria-hidden="true" />
                 <span>动作审计</span>
@@ -354,10 +322,11 @@ export function PlanRuns({
                   {actionSummary.total}
                 </span>
               </button>
+              <TabIndicator />
             </div>
           </header>
 
-          <div className="plan-run-drawer-body">
+          <div key={activeRun.id} className="plan-run-drawer-body">
             {detailsError && (
               <div className="plans-notice" role="alert">{detailsError}</div>
             )}
@@ -389,7 +358,7 @@ export function PlanRuns({
                 )}
 
                 {activeRun.artifacts.length > 0 && (
-                  <section className="plan-run-section plan-run-files" aria-label="本次产出文件">
+                  <section className="panel-block plan-run-section plan-run-files" aria-label="本次产出文件">
                     <div className="plan-run-section-header">
                       <h3><Paperclip />产出文件 ({activeRun.artifacts.length})</h3>
                     </div>
@@ -413,9 +382,9 @@ export function PlanRuns({
                   </section>
                 )}
 
-                <section className="plan-run-section plan-run-report" aria-label="运行报告">
+                <section className="panel-block plan-run-section plan-run-report" aria-label="运行报告">
                   <div className="plan-run-section-header">
-                    <h3><FileText />Markdown 报告</h3>
+                    <h3><FileText />报告正文</h3>
                     {activeReport && (
                       <button
                         type="button"
@@ -427,7 +396,7 @@ export function PlanRuns({
                     )}
                   </div>
                   <div className="plan-run-report-body">
-                    {detailsLoading && !activeReport ? (
+                    {!matchedDetails ? (
                       <LoadingState variant="section">正在读取报告…</LoadingState>
                     ) : activeReport ? (
                       <Markdown>{activeReport}</Markdown>
@@ -439,13 +408,22 @@ export function PlanRuns({
                   </div>
                 </section>
 
-                {(activeRun.configSnapshot || activeRun.prompt) && (
-                  <Accordion
-                    className="plan-run-snapshot"
-                    summary="运行配置快照与执行指令"
+                {(activeRun.configSnapshot || activeRun.prompt || activeRun.modelRef || activeRun.projectCwd || activeRun.workdir || activeRun.outputDir || activeRun.runDir) && (
+                  <Accordion longContent
+                    className="plan-run-snapshot panel-block is-flush"
+                    summary="运行配置快照"
+                    defaultOpen
                     compact
                   >
                     <div className="plan-run-snapshot-grid">
+                      <div className="plan-run-snapshot-row">
+                        <span>归属</span>
+                        <span>{activeRun.projectCwd ? workspaceName(activeRun.projectCwd) : '独立计划'}</span>
+                      </div>
+                      {activeRun.modelRef && <div className="plan-run-snapshot-row">
+                        <span>模型</span>
+                        <code>{activeRun.modelRef}</code>
+                      </div>}
                       {activeRun.workdir && (
                         <div className="plan-run-snapshot-row">
                           <span>工作目录</span>
@@ -471,8 +449,8 @@ export function PlanRuns({
                         </div>
                       ) : null}
                       {activeRun.prompt && (
-                        <div>
-                          <span>执行指令</span>
+                        <div className="plan-run-instruction">
+                          <h4>执行指令</h4>
                           <pre className="plan-run-snapshot-prompt">{activeRun.prompt}</pre>
                         </div>
                       )}
@@ -576,11 +554,11 @@ export function PlanRuns({
           </div>
 
           {filteredItems.length > 1 && (
-            <nav className="plan-run-drawer-footer" aria-label="切换运行记录">
+            <nav className="plan-run-drawer-footer panel-footer" aria-label="切换运行记录">
               <button
                 type="button"
                 disabled={!canPrev}
-                onClick={() => { if (canPrev) setDrawerRunId(filteredItems[selectedIndex - 1].id); }}
+                onClick={() => { if (canPrev) changePanelSelection(drawerRunId, filteredItems[selectedIndex - 1].id, setDrawerRunId); }}
               >
                 <ChevronLeft aria-hidden="true" />上一条
               </button>
@@ -588,7 +566,7 @@ export function PlanRuns({
               <button
                 type="button"
                 disabled={!canNext}
-                onClick={() => { if (canNext) setDrawerRunId(filteredItems[selectedIndex + 1].id); }}
+                onClick={() => { if (canNext) changePanelSelection(drawerRunId, filteredItems[selectedIndex + 1].id, setDrawerRunId); }}
               >
                 下一条<ChevronRight aria-hidden="true" />
               </button>
@@ -601,102 +579,21 @@ export function PlanRuns({
 
   const totalFinished = counts.succeeded + counts.failed + counts.needs_review + counts.cancelled;
   const passRate = totalFinished > 0 ? Math.round((counts.succeeded / totalFinished) * 100) : null;
-  const ringCircumference = 2 * Math.PI * 16;
-  const ringOffset = ringCircumference * (1 - (passRate ?? 0) / 100);
 
   return (
     <PlanWorkspaceShell
       title="运行记录"
-      count={items.length}
-      subtitle="点击任意记录在侧滑抽屉中查阅完整 Markdown 报告、产出文件与外部动作审计"
+      splitLabel="执行历史"
+      description={passRate === null ? '按时间查看运行结果、报告和产出文件。'
+        : `本页已结束 ${totalFinished} 次，其中 ${counts.succeeded} 次成功，通过率 ${passRate}%。`}
       actions={filterControl}
-      footer={
-        <>
-          <span>本页共 {items.length} 条记录{passRate !== null ? ` · 通过率 ${passRate}%` : ''}</span>
-          <span>点击任意运行记录打开侧滑抽屉查看报告与审计轨迹</span>
-        </>
-      }
     >
-      {loadError && (
-        <div className="plans-notice" role="alert">
-          {loadError}
-          {onRetryLoad && <button onClick={onRetryLoad}>重试</button>}
-        </div>
-      )}
-
-      <div className="plan-runs-shell" aria-label="执行日志">
-        <section className="plan-runs-health-bar" aria-label="执行健康统计">
-          <div className="plan-runs-health-item is-ring">
-            <svg className="plan-runs-ring-svg" viewBox="0 0 40 40" aria-hidden="true">
-              <circle className="plan-runs-ring-track" cx="20" cy="20" r="16" />
-              <circle
-                className="plan-runs-ring-fill"
-                cx="20"
-                cy="20"
-                r="16"
-                strokeDasharray={ringCircumference}
-                strokeDashoffset={ringOffset}
-              />
-            </svg>
-            <div className="plan-runs-ring-copy">
-              <span className="plan-runs-health-label">执行通过率</span>
-              <strong>{passRate !== null ? `${passRate}%` : '—'}</strong>
-            </div>
-          </div>
-          <div className="plan-runs-health-item">
-            <span className="plan-runs-health-label">已完成</span>
-            <strong className="is-success">{counts.succeeded}</strong>
-          </div>
-          <div className="plan-runs-health-item">
-            <span className="plan-runs-health-label">待核对</span>
-            <strong className={counts.needs_review > 0 ? 'is-warning' : undefined}>{counts.needs_review}</strong>
-          </div>
-          <div className="plan-runs-health-item">
-            <span className="plan-runs-health-label">失败</span>
-            <strong className={counts.failed > 0 ? 'is-error' : undefined}>{counts.failed}</strong>
-          </div>
-        </section>
-
-        <div className="plan-runs-toolbar-stacked">
-        <div className="plan-runs-search">
-          <Search aria-hidden="true" />
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="搜索计划名、报告摘要或模型…"
-            aria-label="搜索运行记录"
-          />
-          {query && (
-            <button
-              type="button"
-              className="plan-runs-search-clear"
-              aria-label="清空搜索"
-              onClick={() => setQuery('')}
-            >
-              <X size={13} />
-            </button>
-          )}
-        </div>
-        <div className="plan-runs-pills" role="group" aria-label="按运行状态筛选">
-          {RUN_STATUS_FILTERS.map((item) => {
-            const count = counts[item.id];
-            const isWarning = item.id === 'needs_review' && count > 0;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                className={`plan-runs-pill${isWarning ? ' is-warning' : ''}`}
-                aria-pressed={statusFilter === item.id}
-                onClick={() => setStatusFilter(item.id)}
-              >
-                <span>{item.label}</span>
-                <span className="plan-runs-pill-count">{count}</span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
+      {loadError && <div className="plans-notice" role="alert">
+        {loadError}<button type="button" onClick={onRetryLoad}>重试</button>
+      </div>}
+      <PlanFilters label="运行记录" filters={RUN_STATUS_FILTERS} counts={counts}
+        selected={statusFilter} onSelect={setStatusFilter} query={query} onQuery={setQuery}
+        placeholder="搜索计划、摘要或模型" />
 
       {!filteredItems.length ? (
         <SettingsEmptyState
@@ -708,124 +605,69 @@ export function PlanRuns({
           description="可调整上方状态或搜索条件。"
         />
       ) : (
-        <div className="plan-runs-dossier-grid" role="list" aria-label="运行记录档案卡片">
-          {filteredItems.map((run) => {
+        <div className="plan-run-log" aria-label="执行日志" aria-busy={paging}>
+          {filteredItems.map((run, index) => {
             const isSelected = run.id === drawerRunId;
             const isLive = run.status === 'running' || run.status === 'queued';
             const duration = formatRunDuration(run.startedAt, run.finishedAt, nowTick);
             const projectText = run.projectCwd ? workspaceName(run.projectCwd) : '独立计划';
             const preview = stripMarkdownPreview(run.reportSummary || run.detail);
             const blockedCount = Number(run.policyBlockedCount) || 0;
-            const StatusIcon = run.status === 'succeeded'
-              ? Check
-              : run.status === 'failed'
-                ? X
-                : run.status === 'needs_review'
-                  ? AlertTriangle
-                  : run.status === 'running' || run.status === 'queued'
-                    ? Activity
-                    : Clock;
+            const date = new Date(run.queuedAt);
+            const startsDay = index === 0 || date.toDateString() !== new Date(filteredItems[index - 1].queuedAt).toDateString();
             return (
-              <article
-                key={run.id}
-                role="listitem"
-                className={`plan-dossier-card is-${run.status}${isSelected ? ' is-selected' : ''}`}
-              >
-                <div className="plan-dossier-wash" aria-hidden="true" />
-                <div className="plan-dossier-grid-mark" aria-hidden="true" />
-
-                <button
-                  type="button"
-                  className="plan-dossier-hit"
-                  aria-current={isSelected ? 'true' : undefined}
-                  onClick={() => setDrawerRunId(run.id)}
-                >
-                  <div className="plan-dossier-head">
-                    <span className={`plan-dossier-emblem is-${run.status}`} aria-hidden="true">
-                      <StatusIcon size={15} />
+              <Fragment key={run.id}>
+                {startsDay && <h2 className="plan-log-day">
+                  {dayLabel(run.queuedAt)}
+                  <span>{date.toLocaleDateString('zh-CN', { weekday: 'short' })}</span>
+                </h2>}
+                <article className="plan-log-entry" data-panel-row="" data-selected={isSelected}>
+                  <button type="button" className="plan-dossier-hit" disabled={paging} aria-current={isSelected || undefined}
+                    aria-label={`查看 ${run.name} ${stamp(run.queuedAt)} 的运行报告`} onClick={() => changePanelSelection(drawerRunId, run.id, setDrawerRunId)}>
+                    <span className="plan-log-time">
+                      <time dateTime={date.toISOString()}>{timeLabel(run.queuedAt)}</time>
+                      <span>{duration}</span>
                     </span>
-                    <div className="plan-dossier-heading">
-                      <strong>{run.name}</strong>
-                      <span className="plan-dossier-time">
-                        <time dateTime={new Date(run.queuedAt).toISOString()}>{stamp(run.queuedAt)}</time>
-                        <span>·</span>
-                        <span>{run.trigger === 'manual' ? '手动运行' : '定时执行'}</span>
+                    <span className="plan-log-text">
+                      <span className="plan-log-title">
+                        <strong title={run.name}>{run.name}</strong>
+                        {run.artifacts.length > 0 && <span><Paperclip size={12} />{run.artifacts.length}</span>}
+                        {blockedCount > 0 && <span className="is-warning">拦截 {blockedCount}</span>}
+                        {run.legacy && <span>旧版记录</span>}
                       </span>
-                    </div>
-                    <span className={`plan-dossier-pill is-${run.status}`}>
-                      {runStatus[run.status]}
+                      <span title={preview}>{preview || (isLive ? '正在执行…' : '暂无报告摘要')}</span>
                     </span>
-                  </div>
-
-                  {/* Embedded Report Document Excerpt Sheet */}
-                  <div className="plan-dossier-sheet">
-                    <div className="plan-dossier-sheet-bar">
-                      <span className="plan-dossier-sheet-file">
-                        <FileText size={11} aria-hidden="true" />
-                        <span>REPORT.MD</span>
-                      </span>
-                      {duration && <span className="plan-dossier-sheet-dur">{duration}</span>}
-                    </div>
-                    <p className={`plan-dossier-excerpt${isLive && !preview ? ' is-live' : ''}`}>
-                      {preview || (isLive ? '正在后台执行中，点击查看实时状态与日志…' : '本次运行未生成正文摘要，点击查看完整执行详情。')}
-                    </p>
-                  </div>
-
-                  {(run.artifacts.length > 0 || blockedCount > 0 || run.modelRef || run.legacy) && (
-                    <div className="plan-dossier-tags">
-                      {run.modelRef && <code className="plan-dossier-tag">{run.modelRef}</code>}
-                      {run.artifacts.length > 0 && (
-                        <span className="plan-dossier-tag">
-                          <Paperclip size={11} aria-hidden="true" />
-                          <span>{run.artifacts.length} 个产物</span>
-                        </span>
-                      )}
-                      {blockedCount > 0 && (
-                        <span className="plan-dossier-tag is-warning">
-                          <ShieldAlert size={11} aria-hidden="true" />
-                          <span>拦截 {blockedCount}</span>
-                        </span>
-                      )}
-                      {run.legacy && <span className="plan-dossier-tag">旧版记录</span>}
-                    </div>
-                  )}
-                </button>
-
-                <footer className="plan-dossier-foot">
-                  <span className="plan-dossier-scope" title={projectText}>{projectText}</span>
-                  <div className="plan-dossier-actions">
+                    <span className="plan-log-source">
+                      <span title={run.projectCwd || projectText}>{projectText}</span>
+                      <span>{run.trigger === 'manual' ? '手动运行' : '定时执行'}</span>
+                    </span>
+                    <span className={`plan-state state-${run.status}`}>{runStatus[run.status]}</span>
+                  </button>
+                  {isLive ? (
                     <button
                       type="button"
-                      className="plan-dossier-open-btn"
-                      onClick={() => setDrawerRunId(run.id)}
+                      className="icon-button compact"
+                      disabled={paging}
+                      aria-label={`停止 ${run.name}`}
+                      title="停止本次运行"
+                      onClick={() => onStop(run.id)}
                     >
-                      <span>查阅报告</span>
-                      <ArrowUpRight size={13} aria-hidden="true" />
+                      <Square size={13} />
                     </button>
-                    {isLive ? (
-                      <button
-                        type="button"
-                        className="icon-button compact"
-                        aria-label={`停止 ${run.name}`}
-                        title="停止本次运行"
-                        onClick={() => onStop(run.id)}
-                      >
-                        <Square size={13} />
-                      </button>
-                    ) : onDelete ? (
-                      <button
-                        type="button"
-                        className="icon-button compact is-danger-hover"
-                        aria-label={`删除 ${run.name} 的运行记录`}
-                        title="删除此运行记录"
-                        onClick={() => void handleDeleteRun(run)}
-                      >
-                        <Trash2 size={13} />
-                      </button>
-                    ) : null}
-                  </div>
-                </footer>
-              </article>
+                  ) : onDelete ? (
+                    <button
+                      type="button"
+                      className="icon-button compact is-danger-hover"
+                      disabled={paging}
+                      aria-label={`删除 ${run.name} 的运行记录`}
+                      title="删除此运行记录"
+                      onClick={() => void handleDeleteRun(run)}
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  ) : null}
+                </article>
+              </Fragment>
             );
           })}
         </div>
@@ -835,19 +677,18 @@ export function PlanRuns({
         <div className="plan-pagination">
           <button
             type="button"
-            disabled={!cursor}
-            onClick={() => { setData(null); setPages((current) => current.slice(0, -1)); }}
+            disabled={paging || !cursor}
+            onClick={() => { setPages((current) => current.slice(0, -1)); }}
           >
             <ChevronLeft />上一页
           </button>
           <span>第 {pages.length + 1} 页</span>
           <button
             type="button"
-            disabled={!data.cursor}
+            disabled={paging || !data.cursor}
             onClick={() => {
               const next = data.cursor;
               if (next) {
-                setData(null);
                 setPages((current) => [...current, next]);
               }
             }}
@@ -857,8 +698,7 @@ export function PlanRuns({
         </div>
       )}
 
-        {drawerNode}
-      </div>
+      {drawerNode}
     </PlanWorkspaceShell>
   );
 }

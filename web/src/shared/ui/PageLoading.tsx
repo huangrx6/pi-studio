@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { LoadingMark } from './LoadingState';
 import '../styles/page-loading.css';
 
 type Wait = { label: string; retry?: () => void };
@@ -42,7 +43,7 @@ function PageMask({ pending }: { pending: Wait | null }) {
 
   return <div className="page-mask" data-loading={!!pending} aria-hidden={!pending}>
     <div className="page-mask-content">
-      <div className="page-mask-orbit" aria-hidden="true"><span className="studio-weave" /></div>
+      <LoadingMark />
       <div role="status">{pending?.label}</div>
       {pending && slow && <div className="page-mask-wait">
         <div role="status">加载时间较长，可以先切换到其他页面</div>

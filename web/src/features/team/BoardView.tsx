@@ -1,8 +1,9 @@
+import { LoadingIndicator } from '../../shared/ui/LoadingState';
 import { Brush } from './BoardReading';
 import { activitySummary, formatDisambiguatedFilePills } from './board-reading';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
-  ArrowUpRight, Check, CircleAlert, CircleCheck, CircleDashed, FileCode2, FileDiff, GitFork, LoaderCircle, Play,
+  ArrowUpRight, Check, CircleAlert, CircleCheck, CircleDashed, FileCode2, FileDiff, GitFork, Play,
   RefreshCw, ShieldAlert, StickyNote, Strikethrough, X,
 } from 'lucide-react';
 import { summarizeBoardError } from './thread-error';
@@ -327,7 +328,7 @@ export function BoardView({
 
 
   const status = { done: '已完成', pending: '待执行', running: '执行中', failed: '失败', needs_you: '待处理' };
-  const statusIcons = { done: CircleCheck, pending: CircleDashed, running: LoaderCircle, failed: CircleAlert, needs_you: ShieldAlert };
+  const statusIcons = { done: CircleCheck, pending: CircleDashed, running: LoadingIndicator, failed: CircleAlert, needs_you: ShieldAlert };
   const previous = pending && board.decisions.filter(d => !!d.reply).at(-1);
   const reply = pending && selection.id === pending.id ? selection.reply : '';
   const error = gate.kind === 'error';

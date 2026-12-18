@@ -271,7 +271,7 @@ export function useAppFoundation() {
     : section === 'conversations' ? session ? 'conversation:' + session.id : 'draft:' + workspace : '';
   const cwd = section === 'conversations' ? session?.cwd || workspace : activeThread?.cwd ?? '';
   const workbench = useAppWorkbenchController({ owner, cwd, workspaces, confirm: actionConfirmation.confirm,
-    sessionId: activeThread?.threadId ? owner : section === 'conversations' ? session?.id : undefined, sidebarCollapsed, setError });
+    sessionId: activeThread?.threadId ? owner : section === 'conversations' ? session?.id : undefined, setError });
   const { filesOpen, openPanel, closePanel, openFilesTab, openFile, openChangesTab } = workbench;
   const openTemporaryChat = useCallback((options?: OpenTemporaryChatOptions) => {
     temporary.startNew(options, workbench.focusTemporaryDraft);

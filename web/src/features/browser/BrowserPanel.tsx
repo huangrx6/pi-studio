@@ -18,7 +18,7 @@ import {
   Plus,
   RotateCcw,
   RotateCw,
-  Settings,
+  Settings2,
   Shield,
   Smartphone,
   Square,
@@ -1390,7 +1390,7 @@ export function BrowserPanel({
           <Trash2 aria-hidden="true" />{clearing ? '正在清除…' : '清除浏览器数据'}
         </button>
         {onOpenSettings && <button type="button" onClick={() => { setMenu(null); onOpenSettings(); }}>
-          <Settings aria-hidden="true" />浏览器设置
+          <Settings2 aria-hidden="true" />浏览器设置
         </button>}
         {onClose && <button type="button" onClick={() => { setMenu(null); onClose(); }}>
           <X aria-hidden="true" />关闭浏览器

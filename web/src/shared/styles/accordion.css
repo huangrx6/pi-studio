@@ -76,8 +76,8 @@
 
 @supports (interpolate-size: allow-keywords) {
   @media (prefers-reduced-motion: no-preference) {
-    .pi-accordion { interpolate-size: allow-keywords; }
-    .pi-accordion::details-content {
+    .pi-accordion:not([data-long-content])::details-content { interpolate-size: allow-keywords; }
+    .pi-accordion:not([data-long-content])::details-content {
       block-size: 0;
       opacity: 0;
       overflow: clip;
@@ -86,7 +86,7 @@
         opacity var(--transition),
         content-visibility var(--motion-expand) allow-discrete;
     }
-    .pi-accordion[open]::details-content {
+    .pi-accordion:not([data-long-content])[open]::details-content {
       block-size: auto;
       opacity: 1;
     }
@@ -112,4 +112,16 @@
 @media (prefers-reduced-motion: reduce) {
   .pi-accordion > .pi-accordion-trigger,
   .pi-accordion > .pi-accordion-trigger > .pi-accordion-chevron { transition: none; }
+}
+
+.pi-accordion[data-long-content] > .pi-accordion-trigger {
+  transition: background-color var(--transition-fast), color var(--transition-fast);
+}
+.pi-accordion[data-long-content]::details-content { opacity: 0; }
+.pi-accordion[data-long-content][open]::details-content {
+  opacity: 1;
+  transition: opacity var(--motion-popover);
+}
+@media (prefers-reduced-motion: reduce) {
+  .pi-accordion[data-long-content][open]::details-content { transition: none; }
 }

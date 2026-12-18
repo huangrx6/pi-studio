@@ -1,39 +1,30 @@
 import { useEffect, useState } from 'react';
-import monolithDark from './assets/hosts-hero-dark.webp';
-import monolithLight from './assets/hosts-hero-light.webp';
-import auroraDark from './assets/covers/aurora-dark.webp';
-import auroraLight from './assets/covers/aurora-light.webp';
-import emberDark from './assets/covers/ember-dark.webp';
-import emberLight from './assets/covers/ember-light.webp';
-import glacierDark from './assets/covers/glacier-dark.webp';
-import glacierLight from './assets/covers/glacier-light.webp';
-import emeraldDark from './assets/covers/emerald-dark.webp';
-import emeraldLight from './assets/covers/emerald-light.webp';
+import server from './assets/covers/server.webp';
+import orbit from '../../shared/assets/orbit.webp';
+import jobs from './assets/covers/jobs.webp';
+import files from '../../shared/assets/files.webp';
+import bridge from './assets/covers/bridge.webp';
 
 export type HostCoverPresetId = 'monolith' | 'aurora' | 'ember' | 'glacier' | 'emerald';
 
 export type HostCoverPreset = {
   id: HostCoverPresetId;
   label: string;
-  dark: string;
-  light: string;
+  src: string;
 };
 
 export type HostCoverChoice =
   | { kind: 'preset'; id: HostCoverPresetId }
   | { kind: 'custom'; url: string; dataUrl?: string };
 
+// Preset ids are persisted per host, independent of the artwork.
 export const HOST_COVER_PRESETS: readonly HostCoverPreset[] = [
-  { id: 'monolith', label: '算力棱柱', dark: monolithDark, light: monolithLight },
-  { id: 'aurora', label: '极光流光', dark: auroraDark, light: auroraLight },
-  { id: 'ember', label: '熔金地平', dark: emberDark, light: emberLight },
-  { id: 'glacier', label: '冰川银雾', dark: glacierDark, light: glacierLight },
-  { id: 'emerald', label: '翡翠波纹', dark: emeraldDark, light: emeraldLight },
+  { id: 'monolith', label: '服务器', src: server },
+  { id: 'aurora', label: '卫星', src: orbit },
+  { id: 'ember', label: '齿轮', src: jobs },
+  { id: 'glacier', label: '文件夹', src: files },
+  { id: 'emerald', label: '吊桥', src: bridge },
 ];
-
-export function useHostCoverPresets(): readonly HostCoverPreset[] {
-  return HOST_COVER_PRESETS;
-}
 
 const STORAGE_KEY = 'pi-studio:remote-host-covers:v1';
 const CHANGE_EVENT = 'pi-studio:remote-host-covers-changed';
@@ -118,23 +109,12 @@ export function defaultPresetForHost(
   return presets[idx];
 }
 
-export function resolveHostCoverUrls(
-  hostId: string,
-  coverMap: Record<string, HostCoverChoice>,
-  fallbackIndex = 0,
-): { dark: string; light: string; isCustom: boolean } {
-  const presets = HOST_COVER_PRESETS;
+export function resolveHostCover(hostId: string, coverMap: Record<string, HostCoverChoice>) {
   const saved = coverMap[hostId];
-  const customSrc = customCoverSrc(saved);
-  if (customSrc) {
-    return { dark: customSrc, light: customSrc, isCustom: true };
-  }
-  if (saved?.kind === 'preset') {
-    const matched = presets.find((p) => p.id === saved.id);
-    if (matched) return { dark: matched.dark, light: matched.light, isCustom: false };
-  }
-  const fallback = defaultPresetForHost(hostId, fallbackIndex);
-  return { dark: fallback.dark, light: fallback.light, isCustom: false };
+  const src = customCoverSrc(saved);
+  if (src) return { src, isCustom: true };
+  const preset = saved?.kind === 'preset' ? HOST_COVER_PRESETS.find(p => p.id === saved.id) : undefined;
+  return { src: (preset ?? defaultPresetForHost(hostId)).src, isCustom: false };
 }
 
 export function useHostCoverMap(): Record<string, HostCoverChoice> {

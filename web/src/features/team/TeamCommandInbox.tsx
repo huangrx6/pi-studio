@@ -233,7 +233,7 @@ export function TeamCommandInbox({
             <>
               <button
                 type="button"
-                className="t2-btn t2-btn-primary"
+                className="primary-button t2-btn"
                 disabled={isBusy}
                 onClick={() => void handlePermission(item, 'allow_once')}
               >
@@ -241,7 +241,7 @@ export function TeamCommandInbox({
               </button>
               <button
                 type="button"
-                className="t2-btn"
+                className="secondary-button t2-btn"
                 disabled={isBusy}
                 onClick={() => void handlePermission(item, 'allow_turn')}
               >
@@ -249,7 +249,7 @@ export function TeamCommandInbox({
               </button>
               <button
                 type="button"
-                className="t2-btn"
+                className="secondary-button t2-btn"
                 disabled={isBusy}
                 onClick={() => void handlePermission(item, 'allow_always')}
               >
@@ -257,7 +257,7 @@ export function TeamCommandInbox({
               </button>
               <button
                 type="button"
-                className="t2-btn t2-btn-danger"
+                className="secondary-button t2-btn t2-btn-danger is-danger"
                 disabled={isBusy}
                 onClick={() => void handlePermission(item, 'deny')}
               >
@@ -270,7 +270,7 @@ export function TeamCommandInbox({
             <>
               <button
                 type="button"
-                className="t2-btn t2-btn-primary"
+                className="primary-button t2-btn"
                 disabled={isBusy}
                 onClick={() => void handleApprovePlan(item)}
               >
@@ -279,7 +279,7 @@ export function TeamCommandInbox({
               </button>
               <button
                 type="button"
-                className="t2-btn"
+                className="secondary-button t2-btn"
                 onClick={() => onNavigate({ view: 'thread', cwd: item.workspace, threadId: item.threadId })}
               >
                 <span>进入查看详情</span>
@@ -325,7 +325,7 @@ export function TeamCommandInbox({
                 />
                 <button
                   type="button"
-                  className="t2-btn t2-btn-primary"
+                  className="primary-button t2-btn"
                   disabled={isBusy || !draft.trim()}
                   onClick={() => void handleReplyEscalation(item, draft)}
                 >
@@ -340,7 +340,7 @@ export function TeamCommandInbox({
             <>
               <button
                 type="button"
-                className="t2-btn t2-btn-primary"
+                className="primary-button t2-btn"
                 disabled={isBusy}
                 onClick={() => void handleRetryOrContinue(item)}
               >
@@ -349,7 +349,7 @@ export function TeamCommandInbox({
               </button>
               <button
                 type="button"
-                className="t2-btn"
+                className="secondary-button t2-btn"
                 onClick={() => onNavigate({ view: 'thread', cwd: item.workspace, threadId: item.threadId })}
               >
                 <span>进入线程</span>
@@ -423,7 +423,7 @@ export function TeamCommandInbox({
               <span className="t2-diff-del">-{item.removedLines}</span>
             </span>
           )}
-          <span className="t2-btn t2-btn-subtle">
+          <span className="secondary-button t2-btn t2-btn-subtle">
             <span>验收变更</span>
             <ArrowRight size={13} />
           </span>
@@ -456,7 +456,7 @@ export function TeamCommandInbox({
           )}
           <button
             type="button"
-            className="t2-btn t2-btn-primary"
+            className="primary-button t2-btn"
             onClick={() => onNavigate({ view: 'new', ...(defaultNewCwd ? { cwd: defaultNewCwd } : {}) })}
           >
             <Plus size={14} />
@@ -478,7 +478,7 @@ export function TeamCommandInbox({
             <div className="t2-empty-actions">
               <button
                 type="button"
-                className="t2-btn t2-btn-primary"
+                className="primary-button t2-btn"
                 onClick={() => onNavigate({ view: 'new', ...(defaultNewCwd ? { cwd: defaultNewCwd } : {}) })}
               >
                 <Plus size={14} />
@@ -486,7 +486,7 @@ export function TeamCommandInbox({
               </button>
               <button
                 type="button"
-                className="t2-btn"
+                className="secondary-button t2-btn"
                 onClick={() => onNavigate({ view: 'members' })}
               >
                 <Bot size={14} />

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
-  CheckCircle2, ChevronLeft, ChevronRight, Lock, MonitorSmartphone, QrCode, RefreshCw, ShieldAlert, ShieldCheck, XCircle,
+  CheckCircle2, ChevronLeft, ChevronRight, Lock, MonitorSmartphone, ScanLine, RefreshCw, ShieldAlert, ShieldCheck, XCircle,
 } from 'lucide-react';
 import type { MobileView } from '../../shell/layout/app-shell-config';
 import { PreferenceGroup, PreferenceRow } from '../../shared/settings/PreferenceGroup';
@@ -247,9 +247,7 @@ export function MobileSettings({
     <div className="settings-preference-page mobile-settings-page">
       <SettingsPageHeader
         title="移动端"
-        iconPosition="end"
-        iconName="mobile"
-        meta="通过 Noise 端到端加密在手机上实时查看与操控本机智能体，中继服务器仅盲转发密文。"
+        hint="端到端加密 · 中继仅转发密文"
       />
 
       <div className="settings-preference-groups">
@@ -274,7 +272,7 @@ export function MobileSettings({
 
           <PreferenceRow
             title="在侧边栏固定手机端入口"
-            description="固定后可直接从左侧导航栏进入扫码配对与设备列表，关闭后仍可在「更多」中找到。"
+            description="关闭后可从「更多」进入。"
             control={(
               <button
                 type="button"
@@ -295,7 +293,6 @@ export function MobileSettings({
 
           <PreferenceRow
             title="在线时自动防休眠"
-            description="有已配对手机保持连接时，阻止这台电脑进入睡眠。"
             control={(
               <button
                 type="button"
@@ -326,7 +323,7 @@ export function MobileSettings({
                     className="settings-outline"
                     onClick={() => onOpenMobileView('pairing')}
                   >
-                    <QrCode aria-hidden="true" />
+                    <ScanLine aria-hidden="true" />
                     <span>手机配对</span>
                   </button>
                   <button
@@ -345,7 +342,6 @@ export function MobileSettings({
 
         <PreferenceGroup
           title="中继与主机标识"
-          description="配置私有加密中继地址与本机在手机端展示的名称。"
           defaultOpen
         >
           <div className="mobile-settings-form">
@@ -364,7 +360,7 @@ export function MobileSettings({
                   disabled={testing}
                   onClick={() => void handleTestRelay()}
                 >
-                  {testing ? <RefreshCw className="mobile-settings-spin" aria-hidden="true" /> : '测速'}
+                  {testing ? <RefreshCw size={14} className="spin" aria-hidden="true" /> : '测速'}
                 </button>
               </div>
               {testResult && (
@@ -431,7 +427,7 @@ export function MobileSettings({
 
         <PreferenceGroup
           title="安全审计记录"
-          description="仅记录连接与授权事件摘要，零消息明文、零令牌。"
+          description="仅记录连接和授权事件。"
           actions={(
             <span className="mobile-settings-e2ee-note">
               <Lock aria-hidden="true" /> 零明文 · 零令牌

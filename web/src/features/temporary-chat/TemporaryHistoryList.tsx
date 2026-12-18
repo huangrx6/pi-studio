@@ -345,7 +345,7 @@ export function TemporaryHistoryList({
 
       <h3 className="sidebar-group-title">
         {scratchpad ? '最近草稿' : '对话记录'}
-        {!scratchpad && history.length > 0 && <span className="temp-history-count">{history.length}</span>}
+        {history.length > 0 && <span className="temp-history-count">{history.length}</span>}
       </h3>
 
       {loading && !totalCount && (
@@ -365,7 +365,7 @@ export function TemporaryHistoryList({
             {normalizedQuery
               ? '换个关键词试试'
               : scratchpad
-                ? '发出消息后会自动保存在这里'
+                ? '发送第一条消息后，草稿会显示在这里。'
                 : '开始对话后记录会显示在这里'}
           </p>
         </div>

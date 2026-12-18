@@ -23,7 +23,7 @@
   --openui-text-neutral-tertiary: var(--muted);
   --openui-text-neutral-link: var(--answer-accent);
   --openui-text-accent-primary: var(--on-button);
-  --openui-interactive-accent-default: var(--accent);
+  --openui-interactive-accent-default: var(--button-bg);
   --openui-border-default: var(--board-border, var(--divider));
   --openui-border-interactive: var(--board-border-strong, var(--border));
   --openui-border-interactive-selected: var(--answer-accent);

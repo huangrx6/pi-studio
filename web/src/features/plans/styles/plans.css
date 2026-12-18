@@ -31,7 +31,6 @@
 .plan-form-footnote div { display: grid; gap: var(--space-1); }
 .plan-form-footnote strong { font-size: var(--text-label); font-weight: var(--weight-semibold); font-variant-numeric: tabular-nums; }
 .plan-form-footnote span { color: var(--text-2); font-size: var(--text-description); overflow-wrap: anywhere; }
-.settings-dialog.plan-editor .dialog-footer .settings-save:not(:disabled) { background: var(--button-bg); color: var(--on-button); border-color: var(--button-bg); }
 @container settings-form (max-width: 430px) {
   .plan-form > .plan-form-pair { grid-template-columns: minmax(0, 1fr); }
 }
@@ -46,7 +45,7 @@
 .plans-empty-log p { margin: 0; }
 .plan-state { display: inline-flex; align-items: center; gap: var(--space-2); white-space: nowrap; color: var(--text-2); font-size: var(--text-description); }
 .plan-state::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--text-3); }
-.plan-state:is(.state-active, .state-running, .state-succeeded)::before { background: var(--success); }
+.plan-state:is(.state-active, .state-running, .state-queued, .state-scheduled)::before { background: var(--accent); }
 .plan-state:is(.state-needs_review, .state-needs_confirmation)::before { background: var(--warning); }
 .plan-state.state-failed::before { background: var(--error); }
 .plan-pagination { display: flex; align-items: center; justify-content: flex-end; gap: 12px; padding-top: 16px; color: var(--muted); font-size: var(--text-description); }

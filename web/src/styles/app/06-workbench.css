@@ -55,9 +55,9 @@ z-index 40，宽度和最大高度都受限并可内部滚动；每个操作行�
 .muted-inline, .detail-error-text { color: var(--muted); font-size: var(--text-description); }
 .detail-error-text { color: var(--error); overflow-wrap: anywhere; }
 .settings-text-button { height: 28px; padding: 0 var(--optical-bleed-x); border-radius: var(--radius-tag); color: var(--muted); font-size: var(--text-label); }
-.settings-text-button:hover { background: var(--surface-soft); color: var(--text); }
+.settings-text-button:hover:enabled { background: var(--surface-soft); color: var(--text); }
 .settings-text-button.is-danger { color: var(--error); }
-.settings-text-button.is-danger:hover { background: var(--error-soft); }
+.settings-text-button.is-danger:hover:enabled { background: var(--error-soft); }
 
 /* Read-only detail dialogs. */
 /* 只读详情对话框用 fixed 覆盖层加自有卡片，不复用原生 dialog 的默认样式；
@@ -65,9 +65,9 @@ z-index 40，宽度和最大高度都受限并可内部滚动；每个操作行�
 （文件树 290px 加预览），只有两栏内部各自滚动。 */
 
 .detail-overlay { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border: 0; color: var(--text); z-index: 90; display: flex; align-items: center; justify-content: center; padding: var(--space-6); background: transparent; }
-.detail-dialog { display: flex; flex-direction: column; width: min(600px, 92vw); max-height: min(720px, 88vh); overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--dialog-surface); box-shadow: var(--shadow-dialog); }
+.detail-dialog { display: flex; flex-direction: column; width: min(600px, 92vw); max-height: min(720px, 88vh); overflow: hidden; border: 1px solid var(--studio-panel-border); border-radius: var(--radius-card); background: var(--dialog-surface); box-shadow: var(--shadow-dialog); }
 .detail-dialog--small { width: min(520px, 92vw); }
-.detail-header { display: flex; align-items: flex-start; gap: var(--space-3); padding: var(--space-5) var(--space-5) var(--space-4); border-bottom: 1px solid var(--border); }
+.detail-header { display: flex; align-items: flex-start; gap: var(--space-3); padding: var(--space-2) var(--space-4); border-bottom: 1px solid var(--border); }
 .detail-heading { display: flex; align-items: flex-start; gap: var(--space-3); min-width: 0; flex: 1; }
 .detail-icon { display: grid; place-items: center; width: 34px; height: 34px; flex: none; border-radius: var(--radius-control); color: var(--icon); background: var(--surface-soft); }
 .detail-icon.is-skill { color: var(--icon); background: var(--surface-soft); }
@@ -94,9 +94,8 @@ z-index 40，宽度和最大高度都受限并可内部滚动；每个操作行�
   white-space: pre-wrap;
   word-break: break-word;
 }
-.detail-footer { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-5); border-top: 1px solid var(--border); }
+.detail-footer { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-4); border-top: 1px solid var(--border); }
 .detail-footer > span { flex: 1; }
-.detail-footer .settings-outline { display: inline-flex; align-items: center; gap: 5px; }
 .detail-footer svg { width: var(--icon-sm); height: var(--icon-sm); }
 .detail-error { margin: var(--space-3) var(--space-5) 0; padding: 8px 10px; border-radius: var(--radius-tag); background: var(--error-soft); color: var(--error); font-size: var(--text-description); }
 .detail-code { flex: 1; margin: 0; padding: 16px; overflow: auto; color: var(--text); background: var(--surface); font: var(--text-code)/var(--leading-relaxed) var(--mono); white-space: pre; }

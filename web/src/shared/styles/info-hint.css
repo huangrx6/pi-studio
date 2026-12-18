@@ -36,9 +36,6 @@
 .info-hint + .button-hint[popover] {
   max-width: min(280px, calc(100vw - 32px));
   padding: 8px 10px;
-  background: var(--overlay-surface);
-  font: var(--font-description);
-  text-align: left;
   white-space: normal;
   position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
 }

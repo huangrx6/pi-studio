@@ -1,3 +1,4 @@
+import { LoadingState } from '../../shared/ui/LoadingState';
 import { summarizeBoardError } from './thread-error';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -180,7 +181,7 @@ function AttentionDetailDialog({
                       }}
                     >
                       <span className="needs-you-option-main">
-                        <i className="needs-you-check-dot" aria-hidden="true">{active && <Check size={11} strokeWidth={2.5} />}</i>
+                        <i className="needs-you-check-dot" aria-hidden="true">{active && <Check size={11} />}</i>
                         <span>{choice.label}</span>
                       </span>
                       {diagram && (
@@ -229,13 +230,13 @@ function AttentionDetailDialog({
             <ArrowUpRight size={13} aria-hidden="true" />
           </button>
           <div className="needs-you-footer-actions">
-            <button type="button" className="needs-you-ghost-btn" disabled={disabled} onClick={onClose}>
+            <button type="button" className="spatial-secondary-btn" disabled={disabled} onClick={onClose}>
               {effectiveChoice ? '仅保存选择' : '关闭'}
             </button>
             {!plan && (
               <button
                 type="button"
-                className="spatial-primary-btn needs-you-submit-btn"
+                className="spatial-primary-btn"
                 disabled={disabled || !effectiveChoice}
                 onClick={() => { if (effectiveChoice) void onSubmitNow(effectiveChoice); }}
               >
@@ -338,7 +339,7 @@ function DecisionItem({
           return <button key={choice.label} type="button" disabled={disabled} aria-pressed={active}
             className="needs-you-option-card" onClick={() => onChoose(active ? undefined : choice)}>
             <span className="needs-you-option-main">
-              <i className="needs-you-check-dot" aria-hidden="true">{active && <Check size={11} strokeWidth={2.5} />}</i>
+              <i className="needs-you-check-dot" aria-hidden="true">{active && <Check size={11} />}</i>
               <span>{choice.label}</span>
             </span>
             {diagram && <small>{diagram.nodes.map((node, i) => <span key={node.id}>
@@ -473,13 +474,13 @@ export function NeedsYouModal({ onClose, onOpenBoard, onChanged }: NeedsYouModal
 
   const submit = () => executeItems(chosen.map(item => ({ item, choice: choices[item.id]! })));
 
-  return <SideDrawer label="待处理事项" icon={Inbox} className="needs-you-dialog" beforeClose={() => !submitting} onClose={onClose}>
+  return <SideDrawer layout="list" label="待处理事项" icon={Inbox} className="needs-you-dialog" beforeClose={() => !submitting} onClose={onClose}>
     <div className="needs-you-inner">
       <div className="needs-you-body">
-        {!snapshot && !error && <div className="needs-you-empty" role="status"><p>正在读取待处理事项…</p></div>}
+        {!snapshot && !error && <div className="needs-you-empty"><LoadingState variant="section">正在读取待处理事项…</LoadingState></div>}
         {snapshot && !decisions.length && !ready.length && (
           <div className="needs-you-empty" role="status">
-            <span className="needs-you-empty-icon" aria-hidden="true"><Inbox size={20} strokeWidth={1.7} /></span>
+            <span className="needs-you-empty-icon" aria-hidden="true"><Inbox size={20} /></span>
             <strong>暂无待处理事项</strong>
             <p>所有画板与任务均处于正常状态。</p>
           </div>
@@ -522,8 +523,8 @@ export function NeedsYouModal({ onClose, onOpenBoard, onChanged }: NeedsYouModal
       {decisions.some(item => item.kind !== 'plan_proposal') && <footer className="needs-you-footer">
         <span className="needs-you-footer-hint">{chosen.length ? `已选 ${chosen.length} 项` : '点击选项或查看详情'}</span>
         <div className="needs-you-footer-actions">
-          <button type="button" className="needs-you-ghost-btn" disabled={submitting} onClick={onClose}>稍后</button>
-          <button type="button" className="spatial-primary-btn needs-you-submit-btn" disabled={submitting || !chosen.length} onClick={() => void submit()}>
+          <button type="button" className="spatial-secondary-btn" disabled={submitting} onClick={onClose}>稍后</button>
+          <button type="button" className="spatial-primary-btn" disabled={submitting || !chosen.length} onClick={() => void submit()}>
             {submitting ? '提交中…' : '确认执行'}
           </button>
         </div>

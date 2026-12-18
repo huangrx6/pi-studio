@@ -1,48 +1,62 @@
-/* Keep the title bar, menus and unrelated panes live during a page change. */
+/* A split, a full-width detail and its source share one stable capture boundary.
+   Only the rail toggle changes the stage bounds, so capture its parent then. */
 :root[data-page-transition] { view-transition-name: none; }
-:root[data-page-transition=workspace] .spatial-workspace,
-:root[data-page-transition=capabilities] .spatial-base:not([hidden]) .spatial-cap-content,
-:root[data-page-transition=settings] .spatial-settings-page > .settings-overlay {
+:root[data-page-transition=rail] .spatial-shell,
+:root[data-page-transition]:not([data-page-transition=rail]) .spatial-stage {
   view-transition-name: studio-content;
 }
+:root[data-page-transition=workspace] .studio-sidebar-inner {
+  view-transition-name: studio-menu;
+}
+/* The collapsed toolbar sits over the stage and must remain above the snapshots. */
+:root[data-page-transition]:not([data-page-transition=rail]) .studio-sidebar[data-closed=true] .studio-sidebar-header {
+  view-transition-name: studio-toolbar;
+}
 :root[data-page-transition]::view-transition { pointer-events: none; }
-:root[data-page-transition]::view-transition-group(studio-content) { animation: none; }
-:root[data-page-transition]::view-transition-image-pair(studio-content) { isolation: isolate; }
-:root[data-page-transition]::view-transition-old(studio-content),
-:root[data-page-transition]::view-transition-new(studio-content) {
-  mix-blend-mode: normal;
-  animation: studio-section-arrive var(--studio-page-duration) cubic-bezier(.2,.74,.22,1) both;
+:root[data-page-transition]::view-transition-group(*) {
+  animation: none;
+  overflow: clip;
 }
-:root[data-page-transition]::view-transition-old(studio-content) {
-  animation-name: studio-section-leave;
-}
-@keyframes studio-section-leave {
-  0% { opacity: 1; transform: none; }
-  100% { opacity: 0; transform: translateY(-4px); }
-}
-@keyframes studio-section-arrive {
-  0% { opacity: 0; transform: translateY(6px); }
-  85%, 100% { opacity: 1; transform: none; }
-}
+:root[data-page-transition]::view-transition-group(studio-toolbar) { z-index: 1; }
+:root[data-page-transition]::view-transition-image-pair(*) { isolation: isolate; }
 
-/* Keep shared edges, icons and the dock at full brightness and in place.
-   Only the changing pixels fade. Individual pages own their entrance motion. */
-:root[data-page-transition=workspace]::view-transition-old(studio-content),
-:root[data-page-transition=workspace]::view-transition-new(studio-content) {
-  mix-blend-mode: plus-lighter;
-  animation: studio-page-arrive 190ms cubic-bezier(.25,.65,.3,1) both;
+/* Complementary curves keep unchanged pixels at constant brightness. */
+:root[data-page-transition] {
+  --page-fade: var(--motion-crossfade);
 }
-:root[data-page-transition=workspace]::view-transition-old(studio-content) {
+:root[data-page-transition]::view-transition-old(*),
+:root[data-page-transition]::view-transition-new(*) {
+  mix-blend-mode: plus-lighter;
+  animation: studio-page-arrive var(--page-fade) both;
+}
+:root[data-page-transition]::view-transition-old(*) {
   animation-name: studio-page-leave;
 }
-@keyframes studio-page-arrive { from { opacity: 0; } to { opacity: 1; } }
 @keyframes studio-page-leave { from { opacity: 1; } to { opacity: 0; } }
+@keyframes studio-page-arrive { from { opacity: 0; } to { opacity: 1; } }
 
-@media (prefers-reduced-motion: reduce) {
-  :root[data-page-transition]::view-transition-old(studio-content),
-  :root[data-page-transition]::view-transition-new(studio-content) { animation: none; }
+/* Only space changes travel. Sibling menus, split and full-width changes share
+   stationary chrome, so keep their text and dividers precisely registered. */
+:root[data-space-direction] { --space-offset: 6px; }
+:root[data-space-direction=backward] { --space-offset: -6px; }
+:root[data-space-direction]::view-transition-new(studio-content) {
+  animation: studio-page-arrive var(--page-fade) both, studio-page-settle var(--studio-enter-duration) var(--studio-ease-out) both;
+}
+@keyframes studio-page-settle {
+  from { transform: translateY(var(--space-offset)); }
+  to { transform: none; }
 }
 
+:root[data-page-transition] .spatial-workspace {
+  --studio-page-duration: 0ms;
+  --studio-card-duration: 0ms;
+  --studio-stagger-step: 0ms;
+}
+:root[data-page-transition] .spatial-settings-page > .settings-overlay {
+  animation-duration: 0ms;
+}
 
-/* Project gallery transitions cleanly with the workspace surface. */
-:root[data-page-transition=project] .spatial-workspace { view-transition-name: studio-content; }
+@media (prefers-reduced-motion: reduce) {
+  :root[data-page-transition]::view-transition-old(*),
+  :root[data-page-transition]::view-transition-new(*) { animation: none; }
+}

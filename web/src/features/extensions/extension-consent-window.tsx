@@ -1,3 +1,4 @@
+import { TitleHints } from '../../shared/ui/TitleHints';
 import '../../styles/app.css';
 import { createRoot } from 'react-dom/client';
 import { ExtensionConsentDialog, type ExtensionConsentPayload } from './ExtensionConsentDialog';
@@ -28,5 +29,5 @@ function ExtensionConsentWindowApp({ payload }: { payload: ExtensionConsentPaylo
 
 void api.read().then(payload => {
   applyModalAppearance(payload);
-  createRoot(document.getElementById('root')!).render(<ExtensionConsentWindowApp payload={payload} />);
+  createRoot(document.getElementById('root')!).render(<><ExtensionConsentWindowApp payload={payload} /><TitleHints /></>);
 }).catch(() => respond(false));

@@ -159,7 +159,7 @@ export function TeamEnginesSettings({
         },
       });
       setSettings(next);
-      setDrafts((current) => (current[engineId] ? { ...current, [engineId]: updatedPref } : current));
+      setDrafts((current) => (current[engineId] ? { ...current, [engineId]: { ...current[engineId], enabled: nextEnabled } } : current));
       toast.success(nextEnabled ? `已启用 ${ENGINE_META[engineId]?.shortName || engineId}` : `已停用 ${ENGINE_META[engineId]?.shortName || engineId}`);
     } catch (cause) {
       toast.error(errorText(cause));
@@ -219,7 +219,8 @@ export function TeamEnginesSettings({
   function renderEngineRow(engine: TeamEngineInfo, installed: boolean) {
     const saved = getSavedPref(engine.id);
     const draft = getDraft(engine.id);
-    const enabled = engine.id === 'pi-studio' ? true : saved.enabled;
+    const builtin = engine.id === 'pi-studio';
+    const enabled = builtin || saved.enabled;
     const isExpanded = expandedId === engine.id;
     const health = healthMap[engine.id];
     const isProbing = probingId === engine.id;
@@ -255,6 +256,7 @@ export function TeamEnginesSettings({
       return parts.join(' · ');
     })();
 
+    const hint = engine.binaryPath && engine.binaryPath !== 'builtin' ? `${subtitle} · ${engine.binaryPath}` : subtitle;
     return (
       <div
         key={engine.id}
@@ -262,14 +264,28 @@ export function TeamEnginesSettings({
       >
         <div className="agents-deck-row engines-deck-row">
           <span className="agents-row-badge" aria-hidden="true">
-            <TeamEngineIcon engineId={engine.id} size={22} />
+            <TeamEngineIcon engineId={engine.id} size={18} />
           </span>
           <div className="agents-row-copy">
             <div className="agents-row-head">
-              <h3>{engine.name}</h3>
-              {installed && engine.version && engine.id !== 'pi-studio' && (
-                <span className="engines-version">v{engine.version.replace(/^v/i, '')}</span>
-              )}
+              <h3>
+                {builtin ? <span title={hint}>{engine.name}</span> : (
+                  <button
+                    type="button"
+                    className="agents-row-open engines-disclosure"
+                    aria-expanded={isExpanded}
+                    aria-label={`${isExpanded ? '收起' : '展开'} ${engine.name} 配置`}
+                    title={hint}
+                    onClick={() => setExpandedId(isExpanded ? null : engine.id)}
+                  >
+                    {engine.name}
+                    {installed && engine.version && (
+                      <span className="engines-version">v{engine.version.replace(/^v/i, '')}</span>
+                    )}
+                    <ChevronRight aria-hidden="true" />
+                  </button>
+                )}
+              </h3>
               {health && (
                 <span
                   className={`team-engine-tag ${
@@ -289,9 +305,6 @@ export function TeamEnginesSettings({
                 </span>
               )}
             </div>
-            <p title={engine.binaryPath && engine.binaryPath !== 'builtin' ? `${subtitle} (${engine.binaryPath})` : subtitle}>
-              {subtitle}
-            </p>
           </div>
 
           <div className="agents-row-controls engines-row-controls">
@@ -299,15 +312,17 @@ export function TeamEnginesSettings({
               <>
                 <button
                   type="button"
-                  className="agents-slot-link engines-probe-link"
+                  className="settings-outline engines-probe-link"
+                  aria-label={`检测 ${engine.name}`}
+                  aria-busy={isProbing}
                   disabled={isProbing}
                   onClick={() => void handleProbe(engine.id)}
                 >
-                  <Activity aria-hidden="true" />
-                  <span>{isProbing ? '检测中…' : '检测'}</span>
+                  {isProbing ? <RefreshCw className="spin" aria-hidden="true" /> : <Activity aria-hidden="true" />}
+                  检测
                 </button>
-                {engine.id === 'pi-studio' ? (
-                  <span className="engines-builtin-state">始终启用</span>
+                {builtin ? (
+                  <span className="engines-builtin-state" title="内置引擎始终启用">常开</span>
                 ) : (
                   <button
                     type="button"
@@ -342,21 +357,10 @@ export function TeamEnginesSettings({
                 {installAction.hint}
               </span>
             ) : null}
-            {engine.id !== 'pi-studio' && (
-              <button
-                type="button"
-                className={`team-engine-expand-btn${isExpanded ? ' is-open' : ''}`}
-                aria-expanded={isExpanded}
-                aria-label={`${isExpanded ? '收起' : '展开'} ${engine.name} 配置`}
-                onClick={() => setExpandedId(isExpanded ? null : engine.id)}
-              >
-                <ChevronRight size={15} aria-hidden="true" />
-              </button>
-            )}
           </div>
         </div>
 
-        {isExpanded && engine.id !== 'pi-studio' && (
+        {isExpanded && !builtin && (
           <div className="team-engine-drawer engines-drawer">
             {engine.binaryPath && (
               <div className="team-engine-path-row">
@@ -387,16 +391,16 @@ export function TeamEnginesSettings({
                   })} />
               </div>
               <div className="team-engine-field">
-                <span>默认权限档位</span>
+                <span>默认权限</span>
                 <Select
-                  label={`${engine.name} 默认权限档位`}
+                  label={`${engine.name} 默认权限`}
                   value={draft.defaultPermissionMode}
                   onChange={(val) => patchDraft(engine.id, { defaultPermissionMode: val as TeamEnginePermissionMode })}
                   options={PERMISSION_OPTIONS}
                 />
               </div>
               <div className="team-engine-field">
-                <span>附加提示词方案（可选）</span>
+                <span>附加提示词</span>
                 <Select
                   label={`${engine.name} 附加提示词方案`}
                   value={draft.harnessProfileId || ''}
@@ -435,15 +439,15 @@ export function TeamEnginesSettings({
                 />
               </div>
               <label className="team-engine-field">
-                <span>自定义程序路径（可选）</span>
+                <span>程序路径</span>
                 <input
                   value={draft.binaryOverride}
-                  placeholder="留空则自动查找已安装的命令行工具"
+                  placeholder="留空自动查找"
                   onChange={(e) => patchDraft(engine.id, { binaryOverride: e.target.value })}
                 />
               </label>
               <label className="team-engine-field is-wide">
-                <span>附加启动参数（可选）</span>
+                <span>启动参数</span>
                 <input
                   value={draft.extraArgs}
                   placeholder="例如：--profile dev"
@@ -471,7 +475,7 @@ export function TeamEnginesSettings({
                 disabled={isSaving || !hasDraftChanges}
                 onClick={() => void saveEngineDraft(engine.id)}
               >
-                {isSaving ? '保存中…' : '保存默认配置'}
+                {isSaving ? '保存中…' : '保存配置'}
               </button>
             </div>
           </div>
@@ -482,7 +486,7 @@ export function TeamEnginesSettings({
 
   const defaultEngineOptions = useMemo(() => {
     const list: Array<{ value: string; label: string }> = [
-      { value: '', label: '自动选择（优先已启用引擎）' },
+      { value: '', label: '自动选择' },
     ];
     for (const engine of installedEngines) {
       const pref = settings?.engines?.[engine.id];
@@ -511,8 +515,6 @@ export function TeamEnginesSettings({
       {!embedded && (
         <SettingsPageHeader
           title="执行引擎"
-          iconName="terminal"
-          iconPosition="end"
           meta={
             <>
               管理内置引擎与本机已安装的命令行 AI 工具；并发与代码隔离策略请在
@@ -544,17 +546,16 @@ export function TeamEnginesSettings({
           <section className="settings-preference-card agents-deck" aria-label="默认执行引擎">
             <div className="agents-deck-row">
               <span className="agents-row-badge" aria-hidden="true">
-                <TeamEngineIcon engineId={settings?.defaultEngineId || 'pi-studio'} size={22} />
+                <TeamEngineIcon engineId={settings?.defaultEngineId || 'pi-studio'} size={18} />
               </span>
               <div className="agents-row-copy">
                 <div className="agents-row-head">
-                  <h3>新建任务默认引擎</h3>
+                  <h3 title="未指定角色时使用。自动选择会优先使用已启用的引擎。">新任务默认引擎</h3>
                 </div>
-                <p>在项目中新建画板且未指定角色时，优先使用该引擎。</p>
               </div>
               <div className="agents-row-controls">
                 <Select
-                  label="新建任务默认引擎"
+                  label="新任务默认引擎"
                   value={settings?.defaultEngineId || ''}
                   options={defaultEngineOptions}
                   onChange={(val) => void changeDefaultEngine(val)}
@@ -582,18 +583,15 @@ export function TeamEnginesSettings({
 
           {uninstalledEngines.length > 0 && (
             <>
-              <div className="engines-section-bar">
-                <span className="agents-deck-label">未安装的其他引擎 · {uninstalledEngines.length}</span>
-                <button
-                  type="button"
-                  className={`agents-slot-link agents-summary-toggle${uninstalledOpen ? ' is-open' : ''}`}
-                  aria-expanded={uninstalledOpen}
-                  onClick={() => setUninstalledOpen((open) => !open)}
-                >
-                  <span>{uninstalledOpen ? '收起' : '展开查看'}</span>
-                  <ChevronDown aria-hidden="true" />
-                </button>
-              </div>
+              <button
+                type="button"
+                className={`engines-section-bar engines-more agents-summary-toggle${uninstalledOpen ? ' is-open' : ''}`}
+                aria-expanded={uninstalledOpen}
+                onClick={() => setUninstalledOpen((open) => !open)}
+              >
+                <span>未安装 · {uninstalledEngines.length}</span>
+                <ChevronDown aria-hidden="true" />
+              </button>
               {uninstalledOpen && (
                 <section className="settings-preference-card agents-deck" aria-label="未安装引擎">
                   {uninstalledEngines.map((engine) => renderEngineRow(engine, false))}

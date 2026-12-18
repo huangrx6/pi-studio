@@ -30,7 +30,7 @@ export function TeamBotDetailDrawer({
 }) {
   return (
     <SideDrawer itemKey={bot.id} label="智能体预设" icon={Bot} onClose={onClose}>
-      <div className="t2-drawer-body">
+      <div className="t2-drawer-body panel-body-scroll">
         <div className="t2-drawer-hero">
           <TeamBotAvatar id={bot.avatarId} className="t2-drawer-avatar" />
           <div className="t2-drawer-hero-copy">
@@ -59,22 +59,21 @@ export function TeamBotDetailDrawer({
             <pre className="t2-code-snippet">{bot.instructions}</pre>
           </div>
         )}
-
-        <div className="t2-event-card-actions">
-          <button type="button" className="t2-btn t2-btn-primary" onClick={onEdit}>
-            <Edit3 size={13} />
-            <span>编辑预设</span>
-          </button>
-          <button type="button" className="t2-btn" onClick={onSaveAsTemplate}>
-            <BookmarkPlus size={13} />
-            <span>另存模板</span>
-          </button>
-          <button type="button" className="t2-btn t2-btn-danger" onClick={onDelete}>
-            <Trash2 size={13} />
-            <span>删除</span>
-          </button>
-        </div>
       </div>
+      <footer className="t2-event-card-actions panel-footer">
+        <button type="button" className="primary-button t2-btn" onClick={onEdit}>
+          <Edit3 size={13} />
+          <span>编辑预设</span>
+        </button>
+        <button type="button" className="secondary-button t2-btn" onClick={onSaveAsTemplate}>
+          <BookmarkPlus size={13} />
+          <span>另存模板</span>
+        </button>
+        <button type="button" className="secondary-button t2-btn t2-btn-danger is-danger" onClick={onDelete}>
+          <Trash2 size={13} />
+          <span>删除</span>
+        </button>
+      </footer>
     </SideDrawer>
   );
 }
@@ -96,7 +95,7 @@ export function TeamTemplateDetailDrawer({
 }) {
   return (
     <SideDrawer itemKey={template.id} label="智能体模板" icon={BookOpen} onClose={onClose}>
-      <div className="t2-drawer-body">
+      <div className="t2-drawer-body panel-body-scroll">
         <div className="t2-drawer-hero">
           <TeamBotAvatar id={template.avatarId} className="t2-drawer-avatar" />
           <div className="t2-drawer-hero-copy">
@@ -121,30 +120,29 @@ export function TeamTemplateDetailDrawer({
             <pre className="t2-code-snippet">{template.instructions}</pre>
           </div>
         )}
-
-        <div className="t2-event-card-actions">
-          <button type="button" className="t2-btn t2-btn-primary" onClick={onCreateBot}>
-            <UserPlus size={13} />
-            <span>以此创建 Bot</span>
-          </button>
-          {onEdit && (
-            <button type="button" className="t2-btn" onClick={onEdit}>
-              <Edit3 size={13} />
-              <span>编辑</span>
-            </button>
-          )}
-          <button type="button" className="t2-btn" onClick={onDuplicate}>
-            <Copy size={13} />
-            <span>复制模板</span>
-          </button>
-          {onDelete && (
-            <button type="button" className="t2-btn t2-btn-danger" onClick={onDelete}>
-              <Trash2 size={13} />
-              <span>删除</span>
-            </button>
-          )}
-        </div>
       </div>
+      <footer className="t2-event-card-actions panel-footer">
+        <button type="button" className="primary-button t2-btn" onClick={onCreateBot}>
+          <UserPlus size={13} />
+          <span>以此创建 Bot</span>
+        </button>
+        {onEdit && (
+          <button type="button" className="secondary-button t2-btn" onClick={onEdit}>
+            <Edit3 size={13} />
+            <span>编辑</span>
+          </button>
+        )}
+        <button type="button" className="secondary-button t2-btn" onClick={onDuplicate}>
+          <Copy size={13} />
+          <span>复制模板</span>
+        </button>
+        {onDelete && (
+          <button type="button" className="secondary-button t2-btn t2-btn-danger is-danger" onClick={onDelete}>
+            <Trash2 size={13} />
+            <span>删除</span>
+          </button>
+        )}
+      </footer>
     </SideDrawer>
   );
 }

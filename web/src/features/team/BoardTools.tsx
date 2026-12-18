@@ -257,9 +257,9 @@ export function BoardAttachDialog({
 
       {error && <p role="alert">{error}</p>}
       <footer>
-        <button type="button" onClick={close}>关闭</button>
+        <button type="button" className="spatial-secondary-btn" onClick={close}>关闭</button>
         {onReferenceFiles && (
-          <button type="button" disabled={pickedFiles.length === 0} onClick={referenceIntoComposer}>
+          <button type="button" className="spatial-secondary-btn" disabled={pickedFiles.length === 0} onClick={referenceIntoComposer}>
             插入 @ 到提问框
           </button>
         )}
@@ -290,7 +290,7 @@ export function BoardAttachDialog({
       </> : <p>在「设置 → 模型 → 模型来源 → 媒体生成模型」中添加兼容的图像生成模型后即可使用。</p>}
       {error && <p role="alert">{error}</p>}
       <footer>
-        <button type="button" onClick={close}>{busy ? '后台处理' : '关闭'}</button>
+        <button type="button" className="spatial-secondary-btn" onClick={close}>{busy ? '后台处理' : '关闭'}</button>
         {modelRef && canAttachImage && (
           <button type="button" className="spatial-primary-btn" disabled={busy || !prompt.trim()} onClick={() => void submitImage()}>
             {busy ? '处理中…' : '生成配图'}

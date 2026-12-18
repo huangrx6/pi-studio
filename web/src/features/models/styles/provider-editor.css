@@ -56,14 +56,14 @@
   padding: var(--space-1) var(--space-3);
   border: 1px solid var(--border);
   border-radius: var(--radius-chip);
-  background: var(--surface);
+  background: var(--control-bg);
   color: var(--muted);
   font-size: var(--text-caption);
   font-weight: var(--weight-medium);
   cursor: pointer;
   transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
 }
-.provider-preset-group-pill:hover { background: var(--surface-hover); color: var(--text); }
+.provider-preset-group-pill:hover { background: var(--control-hover-bg); color: var(--text); }
 .provider-preset-group-pill.is-active { background: var(--surface-active); border-color: var(--border-strong); color: var(--text); }
 .provider-preset-grid {
   display: grid;
@@ -81,13 +81,13 @@
   padding: var(--space-2);
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
-  background: var(--surface);
+  background: var(--control-bg);
   color: var(--text);
   text-align: start;
   cursor: pointer;
   transition: background-color var(--transition-fast), border-color var(--transition-fast);
 }
-.provider-preset-tile:hover:not(:disabled) { background: var(--surface-hover); border-color: var(--border-strong); }
+.provider-preset-tile:hover:not(:disabled) { background: var(--control-hover-bg); border-color: var(--border-strong); }
 .provider-preset-tile.is-selected { background: var(--selected-bg); border-color: var(--accent); }
 .provider-preset-tile-copy { display: grid; min-width: 0; gap: 1px; }
 .provider-preset-tile-copy strong {
@@ -108,14 +108,14 @@
   padding: var(--space-1) var(--space-3);
   border: 1px solid var(--border);
   border-radius: var(--radius-chip);
-  background: var(--surface);
+  background: var(--control-bg);
   color: var(--muted);
   font-size: var(--text-caption);
   font-weight: var(--weight-medium);
   cursor: pointer;
   transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
 }
-.provider-protocol-pill:hover:not(:disabled) { background: var(--surface-hover); color: var(--text); }
+.provider-protocol-pill:hover:not(:disabled) { background: var(--control-hover-bg); color: var(--text); }
 .provider-protocol-pill.is-active { background: var(--selected-bg); border-color: var(--accent); color: var(--text); }
 
 .quota-editor { display: grid; gap: var(--space-4); min-width: 0; }
@@ -130,20 +130,14 @@
 .quota-editor-body { gap: var(--space-4); }
 .quota-editor-group {
   padding: var(--space-4);
-  border: 1px solid var(--border);
+  border: 1px solid var(--studio-panel-border);
   border-radius: var(--radius-control);
-  background: var(--settings-page-bg);
-}
-.quota-editor-group :is(input:not([type="checkbox"], [type="radio"]), textarea, .pi-select-trigger) {
-  background: var(--settings-card-bg);
-}
-.quota-mapping :is(input:not([type="checkbox"], [type="radio"]), textarea, .pi-select-trigger) {
-  background: var(--settings-page-bg);
+  background: var(--surface-subtle);
 }
 .quota-mapping-heading { flex-wrap: wrap; }
 .quota-editor label, .quota-editor .settings-field { display: flex; flex-direction: column; gap: var(--settings-field-gap); min-width: 0; color: var(--text); font: var(--font-label); }
 .quota-editor .pi-select, .quota-editor .pi-select-trigger { max-width: 100%; width: 100%; }
-.quota-mapping { display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--settings-card-bg); }
+.quota-mapping { display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: var(--space-3); border: 1px solid var(--studio-panel-border); border-radius: var(--radius-control); }
 .quota-mapping-fields { align-items: start; }
 .quota-field-footer { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: auto; padding-top: 8px; border-top: 1px solid var(--divider); }
 .quota-field-footer .icon-button { flex: none; }

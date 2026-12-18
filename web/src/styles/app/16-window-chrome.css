@@ -20,7 +20,7 @@ html[data-window-fullscreen='true'] .brand { height: var(--header-height); }
 .spatial-header {
   justify-content: space-between;
   padding: 0 var(--space-3);
-  height: 46px;
+  height: 44px;
   flex: none;
   user-select: none;
   -webkit-app-region: drag;
@@ -34,6 +34,20 @@ html[data-window-fullscreen='true'] .brand { height: var(--header-height); }
 :root[data-platform="darwin"]:not([data-window-fullscreen="true"]) .spatial-header-left {
   margin-right: var(--traffic-light-gutter);
   transform: translateX(var(--traffic-light-gutter));
+}
+/* Native 14pt traffic lights start at y=17pt. Account for the shell's 1px inset
+ * and the stage's additional border while the renderer zooms independently. */
+:root[data-platform="darwin"]:not([data-window-fullscreen="true"]) .spatial-shell {
+  --studio-titlebar-height: calc(48px / var(--window-zoom, 1) - 2px);
+  --window-nav-start: calc(var(--traffic-light-gutter) + var(--space-3));
+}
+:root[data-platform="darwin"]:not([data-window-fullscreen="true"]) .spatial-shell .spatial-stage > .spatial-header {
+  padding-top: 0;
+  padding-bottom: 2px;
+}
+:root[data-platform="darwin"]:not([data-window-fullscreen="true"]) .spatial-shell[data-has-sidebar="true"] .spatial-stage > .spatial-header .spatial-header-left {
+  margin-right: 0;
+  transform: none;
 }
 @media (prefers-reduced-motion: no-preference) {
   /* Glide left smoothly when entering fullscreen (traffic lights already hidden);

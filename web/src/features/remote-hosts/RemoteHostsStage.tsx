@@ -1,3 +1,4 @@
+import { CapabilityHeader } from '../../shared/ui/CapabilityHeader';
 import type { ReactNode } from 'react';
 import { FeatureEmptyState } from '../../shared/ui/StudioArtwork';
 import { StageHeader, StageFooter } from '../../shared/ui/StageMeta';
@@ -27,14 +28,17 @@ export function RemoteStageFrame({
   return (
     <div className="rh-stage">
       <div className="stage-content">
-        <StageHeader security={securityBadge}>{sectionLabel}</StageHeader>
+        <StageHeader heading={sectionLabel} security={securityBadge} />
 
         <div className="rh-stage-body">
-          <FeatureEmptyState scene={scene} title={title}>
-            {(create || onAddHost) && <button type="button" className="rh-cta-primary" onClick={create?.run ?? onAddHost}>
+          <FeatureEmptyState heading="h2" scene={scene} title={title}
+            description={scene === 'hosts' ? '手动填写连接信息，或从 SSH 配置中导入。'
+              : !create ? '先添加一台主机，或导入已有的 SSH 配置。' : undefined}
+          >
+            {(create || onAddHost) && <button type="button" className="primary-button" onClick={create?.run ?? onAddHost}>
               <Plus aria-hidden="true" />{create?.label ?? '添加主机'}
             </button>}
-            {!create && onImportSsh && <button type="button" className="rh-cta-glass" data-secondary onClick={onImportSsh}>
+            {!create && onImportSsh && <button type="button" className="secondary-button" data-secondary onClick={onImportSsh}>
               <FileDown aria-hidden="true" />导入 SSH 配置
             </button>}
           </FeatureEmptyState>
@@ -64,16 +68,7 @@ export function RemoteWorkspaceShell({
   return (
     <div className="rh-workspace">
       <div className="rh-workspace-shell">
-        <header className="rh-workspace-hero">
-          <div className="rh-workspace-hero-left">
-            <div className="rh-workspace-title-row">
-              <h1>{title}</h1>
-              {typeof count === 'number' && <span className="rh-count-pill">{count}</span>}
-            </div>
-            {subtitle && <div className="rh-workspace-sub">{subtitle}</div>}
-          </div>
-          {actions && <div className="rh-workspace-actions">{actions}</div>}
-        </header>
+        <CapabilityHeader title={title} count={count} description={subtitle} actions={actions} />
 
         <div className="rh-workspace-body">{children}</div>
 

@@ -94,7 +94,7 @@ export function ModelPickerDialog({ title, navigation, navScrollTop, heading, so
         {onManage && <button type="button" className="thread-picker-manage" disabled={saving}
           onClick={() => { onClose(); onManage(); }}><SlidersHorizontal size={15} />管理常用模型</button>}
         {feedback}
-        <button type="button" disabled={saving} onClick={onClose}>取消</button>
+        <button type="button" className="spatial-secondary-btn" disabled={saving} onClick={onClose}>取消</button>
         <button type="button" className="spatial-primary-btn" disabled={saving || confirmDisabled} onClick={onConfirm}>确定</button>
       </footer>
     </div>

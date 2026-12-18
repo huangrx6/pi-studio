@@ -60,7 +60,9 @@ Markdown 在这里被重新调大行高，标题改用衬线展示字体。 */
 .chat-loading-line { position: absolute; z-index: 12; top: 0; left: 0; right: 0; height: 2px; overflow: hidden; opacity: 0; transition: opacity var(--transition); pointer-events: none; }
 .chat-loading-line.is-visible { opacity: 1; transition-delay: var(--loading-delay); }
 .chat-loading-line::after { content: ''; position: absolute; inset: 0; background: var(--loading-gradient); }
-.chat-loading-line.is-visible::after { animation: chat-loading 1.45s cubic-bezier(.4, 0, .2, 1) infinite; }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-reduced-motion=true]) .chat-loading-line.is-visible::after { animation: chat-loading var(--loading-cycle) cubic-bezier(.4, 0, .2, 1) infinite; }
+}
 @keyframes chat-loading {
   from { transform: translateX(-105%) scaleX(.38); }
   50% { transform: translateX(0) scaleX(.72); }
@@ -433,15 +435,20 @@ Markdown 在这里被重新调大行高，标题改用衬线展示字体。 */
 /* Paging keeps existing turns still; historical rows must not animate on mount. */
 .chat-scroll .assistant-turn { animation: none; }
 
-.shortcuts-dialog > .shortcut-list { min-height: 0; overflow-y: auto; }
-.pi-side-drawer[data-page] .shortcuts-dialog { --page-inset: var(--page-list); }
+.shortcuts-dialog > .shortcut-list {
+  min-height: 0; overflow-y: auto; display: grid; gap: var(--space-3);
+  padding: var(--drawer-gutter); grid-template-columns: minmax(0, 1fr); align-items: start;
+}
+.shortcut-list .panel-block { padding-block: var(--space-3) var(--space-1); }
+.shortcut-list h3 { margin: 0 0 var(--space-2); font: var(--font-label); font-weight: var(--weight-semibold); }
+.shortcut-list .shortcut-row:last-child { border-bottom: 0; }
 .pi-side-drawer[data-page] .shortcuts-dialog .shortcut-list {
   flex: 1;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 390px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 315px), 1fr));
   align-content: start;
   column-gap: var(--page-gap);
-  padding: var(--page-gap) var(--page-inset);
+  padding: var(--page-gap) var(--panel-inset);
 }
 .pi-side-drawer[data-page] .shortcuts-dialog .shortcut-row {
   gap: var(--space-3);
@@ -452,7 +459,7 @@ Markdown 在这里被重新调大行高，标题改用衬线展示字体。 */
   border-bottom: 1px solid var(--divider);
 }
 
-.pi-side-drawer:not([data-page]) .shortcuts-dialog .shortcut-list { padding-inline: var(--drawer-gutter); }
+.pi-side-drawer:not([data-page]) .shortcuts-dialog .shortcut-list { padding-inline: var(--panel-inset); }
 .pi-side-drawer:not([data-page]) .shortcuts-dialog .shortcut-row { font: var(--font-label); gap: var(--space-2); color: var(--text); }
 .pi-side-drawer:not([data-page]) .shortcuts-dialog .shortcut-row kbd {
   min-width: var(--space-7);

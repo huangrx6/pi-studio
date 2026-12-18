@@ -169,7 +169,7 @@ export function TeamThreadInspector({
   }
 
   return (
-    <SideDrawer label="线程检查器" icon={GitPullRequest} expandWidth="reading" onClose={onClose} beforeClose={() => {
+    <SideDrawer layout="workspace" label="线程检查器" icon={GitPullRequest} onClose={onClose} beforeClose={() => {
       if (artifactPreview) { setArtifactPreview(null); return false; }
       return canLeaveEdit();
     }}>
@@ -238,7 +238,7 @@ export function TeamThreadInspector({
                         <div className="t2-bb-editor-actions">
                           <button
                             type="button"
-                            className="t2-btn t2-btn-sm t2-btn-primary"
+                            className="primary-button t2-btn t2-btn-sm"
                             disabled={savingKey === entry.key}
                             onClick={() => void saveEdit(entry)}
                           >
@@ -247,7 +247,7 @@ export function TeamThreadInspector({
                           </button>
                           <button
                             type="button"
-                            className="t2-btn t2-btn-sm"
+                            className="secondary-button t2-btn t2-btn-sm"
                             onClick={async () => { if (await canLeaveEdit()) setEditingKey(null); }}
                           >
                             取消
@@ -408,7 +408,7 @@ export function TeamThreadInspector({
               {worktreeSetup?.exists && !worktreeSetup.trusted && worktreeSetup.hasCommands && (
                 <div className="t2-inline-alert is-warning">
                   <span>检测到项目初始化脚本（尚未信任）</span>
-                  <button type="button" className="t2-btn t2-btn-sm" onClick={() => void handleTrustSetup()}>
+                  <button type="button" className="secondary-button t2-btn t2-btn-sm" onClick={() => void handleTrustSetup()}>
                     <ShieldCheck size={12} />
                     <span>信任脚本</span>
                   </button>
@@ -418,7 +418,7 @@ export function TeamThreadInspector({
               {(diff?.changedFiles ?? thread.changedFiles) > 0 && worktreeSetup?.trusted && worktreeSetup.config.verifyCommand && (
                 <button
                   type="button"
-                  className="t2-btn t2-btn-sm"
+                  className="secondary-button t2-btn t2-btn-sm"
                   disabled={verifying}
                   onClick={() => void onVerify()}
                 >

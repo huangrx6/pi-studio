@@ -1,4 +1,3 @@
-import { X } from 'lucide-react';
 import { WorktreeSettings } from './WorktreeSettings';
 import './styles/git-settings.css';
 import { DetailDialog } from '../../shared/ui/DetailDialog';
@@ -9,17 +8,8 @@ export default function WorktreesDialog({ cwd, repository = '.', activeCwd, titl
   cwd: string; repository?: string; activeCwd: string; title: string; onOpen: (cwd: string) => void | Promise<void>; onClose: () => void;
 }) {
   const { status, refresh } = useGitWorkspaceStatus(cwd, repository);
-  return <DetailDialog side label="管理工作树" onClose={onClose} className="git-worktrees-dialog">
-    {(close, tools) => <>
-      <header className="detail-header">
-        <div className="detail-heading">
-          <div>
-            <h2>{title}</h2>
-            <p>在独立目录中检出其他分支，随时切换而不影响当前工作区。</p>
-          </div>
-        </div>
-        {tools}<button type="button" className="icon-button" aria-label="关闭" onClick={close}><X /></button>
-      </header>
+  return <DetailDialog side title={title} layout="list" closeLabel="关闭" label="管理工作树" onClose={onClose} className="git-worktrees-dialog">
+      <div className="panel-meta">在独立目录中检出其他分支，随时切换而不影响当前工作区。</div>
       {!status ? (
         <div className="detail-body git-settings git-worktrees-body">
           <LoadingState variant="section">正在读取工作树…</LoadingState>
@@ -34,6 +24,5 @@ export default function WorktreesDialog({ cwd, repository = '.', activeCwd, titl
           </div>
         </div>
       )}
-    </>}
   </DetailDialog>;
 }

@@ -8,7 +8,7 @@
   min-height: var(--settings-row-height); padding: var(--space-1) 0; border-bottom: 1px solid var(--divider);
 }
 .harness-note-summary code { max-width: 45%; }
-.harness-note-summary code, .harness-note-summary > span, .harness-note-tool code {
+.harness-note-summary code, .harness-note-summary > span, .harness-note-tool code, .harness-tool-options code {
   overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
 }
 .harness-note-summary > span { flex: 1; min-width: 0; color: var(--muted); }

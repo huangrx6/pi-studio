@@ -78,7 +78,7 @@
   border-radius: var(--radius-tag);
 }
 
-/* Luminous filled step glyphs aligned with material-icon-theme's visual weight and clarity */
+/* 步骤通过图标轮廓和语义色区分，文件仍使用文件类型标识。 */
 .narrative-icon {
   position: relative;
   display: inline-flex;
@@ -106,12 +106,7 @@
 }
 .narrative-icon.is-agent-done { color: var(--step-icon-edit); }
 
-.narrative-icon .step-glyph {
-  display: block;
-  width: var(--icon-sm);
-  height: var(--icon-sm);
-}
-
+.narrative-icon .step-glyph,
 .narrative-icon .narrative-file-icon {
   width: var(--icon-md);
   height: var(--icon-md);

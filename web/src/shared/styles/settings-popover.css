@@ -1,4 +1,28 @@
-/* Portaled options retain the same reading rhythm as their trigger. */
+/* Inline-size containment would collapse the intrinsic width of portaled options. */
+.pi-select-menu.popover-surface {
+  --select-available: 100vw;
+  --select-anchor: 0px;
+  width: max-content;
+  min-width: min(var(--select-available), clamp(var(--select-min, 144px), var(--select-anchor), 224px));
+  max-width: min(var(--select-available), 360px);
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+}
+.pi-select-menu.popover-surface > .pi-select-option {
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  min-height: 30px;
+}
+/* Reserve the check column even when the widest option is not selected. */
+.pi-select-menu .pi-select-option:not(.is-selected)::after {
+  content: '';
+  flex: 0 0 var(--icon-sm);
+}
+
+:is(.settings-overlay, .settings-dialog, .detail-overlay, .confirm-native-dialog) .popover-surface.action-menu {
+  max-width: calc(100vw - var(--space-4));
+}
+
 .popover-surface.action-menu > button.is-danger {
   justify-content: flex-start;
   color: var(--error);
@@ -11,7 +35,6 @@
 }
 
 :is(.settings-overlay, .settings-dialog, .detail-overlay, .confirm-native-dialog) .popover-surface:is(.pi-select-menu, .action-menu) {
-  max-width: calc(100vw - var(--space-4));
   overflow-y: auto;
   overscroll-behavior: contain;
 }

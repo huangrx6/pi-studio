@@ -276,7 +276,7 @@
   display: grid;
   place-items: center;
   border-radius: var(--radius-tag);
-  background: var(--on-button);
+  background: var(--paper-white);
   border: 1px solid var(--border);
   overflow: hidden;
   box-shadow: var(--shadow-card);
@@ -364,7 +364,7 @@
   flex: none;
   border: 1px solid var(--border);
   border-radius: var(--radius-tag);
-  background: var(--on-button);
+  background: var(--paper-white);
   box-shadow: var(--shadow-card);
   overflow: hidden;
 }
@@ -448,7 +448,7 @@
   margin: 0 !important;
   border: 1px solid var(--border);
   border-radius: var(--radius-tag);
-  background: var(--on-button);
+  background: var(--paper-white);
   box-shadow: var(--shadow-card) !important;
   overflow-x: auto;
 }
@@ -592,7 +592,7 @@
 .fv-pptx-frame {
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
-  background: var(--on-button);
+  background: var(--paper-white);
   box-shadow: var(--shadow-card);
   overflow: hidden;
 }

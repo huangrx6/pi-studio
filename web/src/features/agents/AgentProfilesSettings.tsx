@@ -177,12 +177,7 @@ export function AgentProfilesSettings({
 
   return (
     <div className="settings-preference-page agents-settings agent-profiles-settings">
-      <SettingsPageHeader
-        title="工具与权限"
-        iconPosition="end"
-        iconName="tools"
-        meta="指定项目线程与临时对话的默认生效方案，并在下方直接编辑或新建可复用方案。"
-      />
+      <SettingsPageHeader title="工具与权限" />
       <div className="agents-subtabs">
         <SettingsTabs
           id={tabsId}
@@ -259,7 +254,6 @@ export function AgentProfilesSettings({
                   <i aria-hidden="true" />
                   临时对话
                 </span>
-                <span className="profiles-binding-note">独立无盘会话</span>
               </div>
               <div className="profiles-binding-control">
                 <Select

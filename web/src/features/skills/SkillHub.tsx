@@ -281,7 +281,7 @@ function SkillSourceManager({
 
   const confirmation = useActionConfirmation();
   const saving = busy || Boolean(busyId);
-  return <SideDrawer label="管理技能源" icon={Settings2} onClose={onClose}
+  return <SideDrawer layout="form" label="管理技能源" icon={Settings2} onClose={onClose}
     beforeClose={() => !saving && (!(name.trim() || location.trim()) || confirmation.confirm({
       title: '放弃添加技能源？', description: '尚未添加的名称和地址将丢失。',
       kind: 'discard', tone: 'danger', confirmLabel: '放弃添加',
@@ -572,7 +572,7 @@ function SkillInstallPreviewDialog({
                 : scope === 'shared' ? sharedSkillsPath : userSkillsPath
             }</code>
           </section>
-          <Accordion compact className="skill-install-files" summary="文件预览" badge={`${preview.files.length} 个文件`} defaultOpen={preview.files.length <= 5}>
+          <Accordion longContent compact className="skill-install-files" summary="文件预览" badge={`${preview.files.length} 个文件`} defaultOpen={preview.files.length <= 5}>
             <div className="skill-install-file-list" tabIndex={preview.files.length > 5 ? 0 : undefined} role="group" aria-label="技能文件列表">
               {preview.files.map((file) => <div key={file.path}><code>{file.path}</code><span>{formatFileSize(file.size)}</span></div>)}
             </div>

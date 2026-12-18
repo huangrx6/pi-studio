@@ -5,6 +5,7 @@
   --text-heading: 17px;     /* 弹窗标题、文档二级标题 */
   --text-subtitle: 15px;    /* 分组标题、文档三级标题 */
   --text-body: 14px;        /* 正文与默认对话字号 */
+  --text-item: 13px;       /* 列表与卡片主名称 */
   --text-label: 12px;       /* 按钮、导航、表单和列表主标签 */
   --text-description: 11px; /* 说明、摘要和反馈 */
   --text-caption: 10px;     /* 时间、徽标、快捷键和计数 */
@@ -25,9 +26,12 @@
   --leading-relaxed: 1.75;
 
   --font-title: var(--weight-semibold) var(--text-title)/var(--leading-tight) var(--font);
+  --text-settings-title: calc(var(--text-body) + 2px);
+  --font-settings-title: var(--weight-semibold) var(--text-settings-title)/var(--leading-tight) var(--font);
   --font-heading: var(--weight-semibold) var(--text-heading)/var(--leading-tight) var(--font);
   --font-subtitle: var(--weight-semibold) var(--text-subtitle)/var(--leading-tight) var(--font);
   --font-body: var(--weight-regular) var(--text-body)/var(--leading-body) var(--font);
+  --font-item: var(--weight-semibold) var(--text-item)/var(--leading-normal) var(--font);
   --font-label: var(--weight-medium) var(--text-label)/var(--leading-normal) var(--font);
   --font-description: var(--weight-regular) var(--text-description)/var(--leading-normal) var(--font);
   --font-code: var(--weight-regular) var(--text-code)/var(--leading-normal) var(--mono);

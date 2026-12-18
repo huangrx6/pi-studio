@@ -1,3 +1,4 @@
+import { artwork } from './helpers/studio-artwork.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
@@ -15,9 +16,7 @@ function compile(relative) {
   }).outputText;
 }
 const compiled = compile('../../web/src/features/about/AboutSettings.tsx');
-const artwork = { exports: {}, require: id => id.endsWith('.css') ? {} : require(id) };
-vm.runInNewContext(compile('../../web/src/shared/ui/StudioArtwork.tsx'), artwork);
-const header = { exports: {}, require: id => id.endsWith('.css') ? {} : id.endsWith('/StudioArtwork') ? artwork.exports : require(id) };
+const header = { exports: {}, require: id => id.endsWith('.css') ? {} : id.endsWith('/StudioArtwork') ? artwork : require(id) };
 vm.runInNewContext(compile('../../web/src/shared/settings/SettingsPageHeader.tsx'), header);
 const groups = { exports: {}, require: id => id.endsWith('.css') ? {} : require(id) };
 vm.runInNewContext(compile('../../web/src/shared/settings/PreferenceGroup.tsx'), groups);
@@ -49,7 +48,7 @@ const paths = {
 const render = overrides => renderToStaticMarkup(React.createElement(component(), { snapshot: { ...snapshot, ...overrides }, runtime, onOpenUpdates() {}, onOpenStorage() {} }));
 const nodes = value => !value || typeof value !== 'object' ? [] : [value, ...[value.props?.children, value.props?.actions, value.props?.control].flat(Infinity).flatMap(nodes)];
 const tick = async () => { await Promise.resolve(); await Promise.resolve(); };
-function harness(overrides = {}) {
+function harness(overrides = {}, updatesOpen = false) {
   let cursor = 0, tree, setup, cleanup, initialized = false, opens = 0, storageOpens = 0;
   const slots = [], requests = [], toasts = [];
   const Component = component({
@@ -62,7 +61,7 @@ function harness(overrides = {}) {
   }, (...args) => toasts.push(args));
   function refresh() {
     cursor = 0;
-    tree = Component({ snapshot: { ...snapshot, ...overrides }, runtime, onOpenUpdates() { opens++; }, onOpenStorage() { storageOpens++; } });
+    tree = Component({ updatesOpen, snapshot: { ...snapshot, ...overrides }, runtime, onOpenUpdates() { opens++; }, onOpenStorage() { storageOpens++; } });
     if (!initialized) { initialized = true; cleanup = setup(); }
   }
   refresh();
@@ -146,4 +145,19 @@ test('unmount ignores late failures and StrictMode setup restores error reportin
   const strict = harness(); strict.strictReplay(); strict.button('源代码').props.onClick();
   strict.requests[0].reject(new Error('current')); await tick(); strict.refresh();
   assert.deepEqual(strict.toasts, [['current', 'error']]);
+});
+
+test('the open update panel offers a copy of installed versions without including paths or proposed updates', async () => {
+  const h = harness({ state: 'downloading', latestVersion: '9.9.9', ...paths }, true);
+  assert.equal(h.button('查看下载进度'), undefined);
+  h.button('复制版本信息').props.onClick();
+  const request = h.requests[0];
+  assert.equal(request.type, 'copy');
+  assert.match(request.path, /Weave v1\.2\.3/);
+  assert.match(request.path, /Electron 42\.1\.0/);
+  assert.ok(request.path.includes(snapshot.currentBuildId));
+  assert.doesNotMatch(request.path, /synthetic|9\.9\.9/);
+  request.resolve();
+  await tick();
+  assert.deepEqual(h.toasts, [['已复制版本信息']]);
 });

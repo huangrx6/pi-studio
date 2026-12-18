@@ -19,6 +19,7 @@ import { InfoHint } from '../../shared/ui/InfoHint';
 import { SettingsDialog } from '../../shared/settings/SettingsDialog';
 import { useSettingsToast } from '../../shared/settings/SettingsToast';
 import { createExtensionInstallSession, extensionInstallOwnerKey, type InstallSessionState } from './extension-install-session';
+import { extensionSourceLabel } from './extension-presentation';
 import './styles/extension-install.css';
 
 const PERMISSION_LABELS: Record<ExtensionPermission, string> = {
@@ -32,16 +33,6 @@ const PERMISSION_LABELS: Record<ExtensionPermission, string> = {
   'ui.data': '提供实时界面数据',
   'provider.credentials': '按授权读取指定模型来源的当前密钥',
   network: '声明会访问网络（审计标记）',
-};
-
-const SOURCE_KIND_LABELS: Record<string, string> = {
-  'local-directory': '本地目录',
-  archive: '本地扩展包',
-  https: 'HTTPS 包',
-  'github-release': 'GitHub Release',
-  'github-commit': 'GitHub 提交',
-  registry: 'Registry',
-  official: 'Weave 官方目录',
 };
 
 function fileName(value: string) {
@@ -306,7 +297,7 @@ export function ExtensionInstallDialog({
       <dl className="extension-preview-meta">
         <div><dt>发布者</dt><dd>{preview.publisher}</dd></div>
         <div><dt>范围</dt><dd>{preview.scope === 'project' ? '当前工作区' : '全局扩展'}</dd></div>
-        <div><dt>来源</dt><dd>{SOURCE_KIND_LABELS[preview.sourceKind] || preview.sourceKind}</dd></div>
+        <div><dt>来源</dt><dd>{extensionSourceLabel(preview.sourceKind)}</dd></div>
         <div><dt>类型</dt><dd>{extensionKind(preview)}</dd></div>
         <div><dt>执行方式</dt><dd>{preview.executable ? '受信任的主进程 Node 代码' : '仅声明式数据'}</dd></div>
         {!committed && <div><dt>当前版本</dt><dd>{preview.installedVersion ? `v${preview.installedVersion}` : '未安装'}</dd></div>}

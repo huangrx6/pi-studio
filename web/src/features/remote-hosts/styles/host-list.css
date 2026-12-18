@@ -22,32 +22,6 @@
   flex: none;
 }
 
-.settings-content .remote-heading-actions > .settings-outline {
-  border-color: transparent;
-  background: transparent;
-  color: var(--muted);
-}
-
-.settings-content .remote-heading-actions > .settings-outline:hover:not(:disabled) {
-  border-color: var(--divider);
-  background: var(--surface-hover);
-  color: var(--text);
-}
-
-.settings-content .remote-heading-actions > .settings-add-button {
-  border-color: var(--button-bg);
-  background: var(--button-bg);
-  color: var(--on-button);
-  font-weight: var(--weight-medium);
-}
-
-.settings-content .remote-heading-actions > .settings-add-button:hover:not(:disabled) {
-  border-color: var(--button-bg);
-  background: var(--button-bg);
-  color: var(--on-button);
-  filter: brightness(1.08);
-}
-
 .remote-load-error {
   display: flex;
   align-items: center;
@@ -264,14 +238,4 @@
   align-items: center;
   gap: var(--space-1);
   flex: none;
-}
-
-.is-spinning {
-  animation: remote-spin var(--loading-spin-duration) linear infinite;
-}
-
-@keyframes remote-spin {
-  to {
-    transform: rotate(360deg);
-  }
 }

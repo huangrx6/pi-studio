@@ -22,7 +22,6 @@
   padding: 10px var(--space-3);
   border: var(--field-border-width) solid var(--border);
   border-radius: var(--radius-control);
-  background: var(--surface-canvas);
   color: var(--text);
   font: var(--text-label)/var(--leading-relaxed) var(--font);
 }
@@ -57,13 +56,25 @@
 .general-palette-option { position: relative; cursor: pointer; }
 .general-palette-option input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 
-/* 8 色强调色 / 多套流光与光效配色使用的自适应色点芯片网格 */
+/* 强调色独立排成整行，窄窗口按四列、两列换行。 */
 .general-swatch-grid {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 6px;
   max-width: 28rem;
+}
+
+.general-swatch-grid.general-palette-grid {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  max-width: none;
+}
+@container settings-preferences (max-width: 660px) {
+  .general-swatch-grid.general-palette-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@container settings-preferences (max-width: 320px) {
+  .general-swatch-grid.general-palette-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 .general-swatch-chip {
@@ -90,7 +101,7 @@
 }
 
 .general-swatch-chip.is-selected {
-  border-color: var(--accent);
+  border-color: var(--focus-color);
   background: var(--accent-soft);
   color: var(--text);
   font-weight: var(--weight-semibold);
@@ -213,7 +224,7 @@
 }
 
 .general-thinking-style-card.is-selected {
-  border-color: var(--accent);
+  border-color: var(--focus-color);
   background: var(--accent-tint);
 }
 
@@ -286,21 +297,8 @@
   gap: var(--space-3);
 }
 
-.general-settings .general-setting-control:has(> .settings-segments) {
-  width: 17rem;
-}
-.general-settings .general-setting-control:has(> .general-welcome-options, > .general-atmosphere-options) {
-  width: min(24rem, 100%);
-}
-.general-settings .general-setting-control > .settings-segments {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
-  align-items: stretch;
-  width: 100%;
-}
-.general-settings .settings-segments > button { padding-inline: var(--space-2); }
 .general-settings .general-palette-option {
+  justify-content: center;
   gap: var(--space-1);
   padding-inline: var(--space-1);
 }
@@ -488,12 +486,8 @@
 }
 
 @container settings-preferences (max-width: 520px) {
-  .general-settings .general-setting-row:has(.settings-segments),
   .general-settings .general-setting-row:has(.general-swatch-grid) {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .general-settings .general-setting-control:has(> .settings-segments) {
-    width: 100%; justify-content: flex-start; justify-self: start;
   }
   .general-swatch-grid {
     justify-content: flex-start;

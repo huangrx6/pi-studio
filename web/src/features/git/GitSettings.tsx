@@ -1,4 +1,6 @@
-import { useContext, useEffect, useRef, useState } from 'react';
+import { SegmentedControl } from '../../shared/settings/SegmentedControl';
+import { revealContent } from '../../shared/lib/motion';
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ChevronDown, Copy, FileCode2, FileDiff, Folder, FolderGit2, GitCommitHorizontal, PanelRightOpen, RotateCw } from 'lucide-react';
 import { BranchIcon } from './git-icons';
 import { HintButton } from '../../shared/ui/HintButton';
@@ -22,9 +24,9 @@ import { GitRepositoryContext, useWorkspaceRepositories } from './useWorkspaceRe
 import './styles/git-settings.css';
 
 const layouts = [
-  { value: 'auto', label: '自适应', description: '宽面板左右对照，窄面板合并为单列。' },
-  { value: 'unified', label: '单列', description: '在同一列中依次显示删除和新增的代码。' },
-  { value: 'split', label: '左右对照', description: '左侧显示修改前的代码，右侧显示修改后的代码。' },
+  { value: 'auto', label: '自适应', title: '宽面板左右对照，窄面板合并为单列。' },
+  { value: 'unified', label: '单列', title: '在同一列中依次显示删除和新增的代码。' },
+  { value: 'split', label: '左右对照', title: '左侧显示修改前的代码，右侧显示修改后的代码。' },
 ] as const;
 
 const previewFile: TurnDiffFile = {
@@ -39,7 +41,6 @@ const previewFile: TurnDiffFile = {
 };
 
 const unavailable: Record<string, string> = {
-  'no-workspace': '打开工作区后可查看分支、变更和工作树。',
   'invalid-workspace': '找不到工作区目录，请检查目录位置。',
   'git-unavailable': '无法运行 Git，请检查本机的 Git 安装。',
   'not-a-repository': '未检测到 Git 仓库',
@@ -52,20 +53,22 @@ type DiffSettingsProps = {
 
 function DiffSettings({ preferences, onChange }: DiffSettingsProps) {
   const { gitDiffLayout: layout, gitDiffWrap: wrap } = preferences;
+  const preview = useRef<HTMLElement>(null);
+  const previous = useRef(layout);
+  useLayoutEffect(() => {
+    if (previous.current === layout) return;
+    previous.current = layout;
+    return revealContent(preview.current?.lastElementChild);
+  }, [layout]);
   return <PreferenceGroup
     title="差异显示"
     className="git-diff-settings"
-    description={layouts.find(item => item.value === layout)?.description}
     actions={
-      <div className="settings-segments" role="group" aria-label="默认差异布局">
-        {layouts.map(({ value, label }) => (
-          <button type="button" key={value} aria-pressed={layout === value}
-            onClick={() => onChange('gitDiffLayout', value)}>{label}</button>
-        ))}
-      </div>
+      <SegmentedControl label="默认差异布局" value={layout} options={layouts}
+        onChange={value => onChange('gitDiffLayout', value)} />
     }
   >
-    <figure className="git-diff-preview">
+    <figure className="git-diff-preview" ref={preview}>
       <figcaption>
         <FileCode2 aria-hidden="true" />
         <span>{previewFile.label}</span>
@@ -287,37 +290,24 @@ export function GitSettings({ cwd, workspaces, preferences, onChange, onOpenWork
 
   const hasRepo = !error && status?.available && !!repository;
   const reading = loading && !current && !error;
-  const message = !target ? unavailable['no-workspace']
-    : reading ? '正在读取仓库状态…'
+  const message = reading ? '正在读取仓库状态…'
     : unavailable[status?.reason || 'not-a-repository'] || '无法读取仓库，请检查目录权限。';
 
   return <div className="settings-preference-page git-settings">
-    <SettingsPageHeader
-      iconPosition="end"
-      iconName="git"
-      title="Git"
-      meta="设置所有工作区的差异显示方式，管理当前仓库与工作树。"
-    />
+    <SettingsPageHeader title="Git" />
     <div className="settings-preference-groups">
       <DiffSettings preferences={preferences} onChange={onChange} />
       <GitRepositoryContext.Provider value={repositories}>
         <section className="settings-preference-card git-workspace-card" aria-label="当前工作区与仓库">
           <header className="git-workspace-toolbar">
-            <div className="git-workspace-info">
-              {options.length <= 1 && (hasRepo ? <FolderGit2 aria-hidden="true" /> : <Folder aria-hidden="true" />)}
-              <div className="git-workspace-summary">
-                <div className="git-workspace-pickers">
-                  {options.length > 1 ? (
-                    <Select label="工作区" leadingIcon={<Folder />} value={target} options={options} onChange={setPicked} />
-                  ) : (
-                    <h2 title={target}>{selected?.label || '尚未打开工作区'}</h2>
-                  )}
-                  <GitRepositoryPicker label="设置中的项目仓库" />
-                </div>
-                {hasRepo && status.repositoryRoot && <RepositoryPath key={key} path={status.repositoryRoot} />}
-                {error ? <p className="settings-error" role="alert">{error}</p>
-                  : !hasRepo && <p role="status">{message}</p>}
-              </div>
+            <div className="git-workspace-pickers">
+              {options.length > 1 ? (
+                <Select label="工作区" leadingIcon={<Folder />} value={target} options={options} onChange={setPicked} />
+              ) : <>
+                {hasRepo ? <FolderGit2 aria-hidden="true" /> : <Folder aria-hidden="true" />}
+                <h2 title={target}>{selected?.label || '尚未打开工作区'}</h2>
+              </>}
+              <GitRepositoryPicker label="设置中的项目仓库" />
             </div>
             <div className="git-workspace-actions">
               {hasRepo && conversation?.cwd === target && onOpenChanges && (
@@ -341,6 +331,11 @@ export function GitSettings({ cwd, workspaces, preferences, onChange, onOpenWork
               </HintButton>}
             </div>
           </header>
+          {hasRepo && status.repositoryRoot && <RepositoryPath key={key} path={status.repositoryRoot} />}
+          {error ? <p className="git-workspace-status settings-error" role="alert">{error}</p>
+            : target && !hasRepo && <p className="git-workspace-status" role="status">
+              <BranchIcon aria-hidden="true" />{message}
+            </p>}
           {hasRepo && (
             <RepositoryOverview key={'status:' + key} cwd={target} repository={repository.id} revision={revision} status={status} />
           )}

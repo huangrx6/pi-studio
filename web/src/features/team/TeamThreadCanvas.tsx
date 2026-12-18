@@ -1,3 +1,4 @@
+import { LoadingIndicator } from '../../shared/ui/LoadingState';
 import { PageLoading } from '../../shared/ui/PageLoading';
 import { isLocalBrowserUrl } from '../browser/browser-target';
 import { gitChangedEvent } from '../git/useGitTools';
@@ -20,7 +21,6 @@ import {
   GitMerge,
   GitPullRequest,
   ListTree,
-  LoaderCircle,
   MoreHorizontal,
   PanelRight,
   Pencil,
@@ -341,7 +341,6 @@ export function TeamThreadCanvas({
   const [pinnedToBottom, setPinnedToBottom] = useState(true);
   const [chatOutlineActive, setChatOutlineActive] = useState(0);
 
-  const stageRef = useRef<HTMLDivElement>(null);
   const feedRef = useRef<HTMLDivElement | null>(null);
   const feedInnerRef = useRef<HTMLDivElement | null>(null);
   const pinnedToBottomRef = useRef(true);
@@ -607,36 +606,7 @@ export function TeamThreadCanvas({
   const completedWorkers = children.filter((c) => c.displayState === 'ready' || c.displayState === 'settled').length;
   const hasRunningWorker = children.some((c) => c.displayState === 'running');
 
-  // Translate the reading column once on a dock change. Live divider drags and
-  // window resizes only update the baseline, without animating terminal geometry.
   const loaded = !!thread;
-  useLayoutEffect(() => {
-    const stage = stageRef.current;
-    if (!loaded || !stage) return;
-    const docks = () => {
-      const workspace = stage.closest('.spatial-workspace');
-      const slot = !!workspace?.querySelector('.studio-panel-slot:not([data-floating]):not([data-closing])');
-      return String(slot);
-    };
-    let previous = docks();
-    let width = stage.clientWidth;
-    let slides: Animation[] = [];
-    const observer = new ResizeObserver(() => {
-      const current = docks();
-      const offset = (width - stage.clientWidth) / 2;
-      width = stage.clientWidth;
-      if (current === previous) return;
-      previous = current;
-      slides.forEach(animation => animation.cancel());
-      if (!offset || document.documentElement.dataset.reducedMotion === 'true'
-        || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-      const content = stage.querySelectorAll('.t2-chat-shell');
-      slides = Array.from(content, node => node.animate([{ translate: offset + 'px' }, { translate: '0px' }],
-        { duration: 195, easing: 'cubic-bezier(.2,.78,.28,1)' }));
-    });
-    observer.observe(stage);
-    return () => { observer.disconnect(); slides.forEach(animation => animation.cancel()); };
-  }, [loaded]);
 
   // Failed answers without a trace are rendered once, in the error banner.
   function flashJumpTarget(node: HTMLElement) {
@@ -1505,7 +1475,7 @@ export function TeamThreadCanvas({
                   {isInlineFailure && (
                     <button
                       type="button"
-                      className="t2-btn t2-btn-sm t2-btn-primary"
+                      className="primary-button t2-btn t2-btn-sm"
                       disabled={!!busyAction || sending}
                       onClick={() => void retryThread()}
                     >
@@ -1535,7 +1505,7 @@ export function TeamThreadCanvas({
                   <div className="t2-openui-card" data-streaming={streaming && !openuiSplit.closed ? 'true' : undefined}>
                     <div className="t2-openui-card-row">
                       <span className="t2-openui-card-icon" aria-hidden="true">
-                        {streaming && !openuiSplit.closed ? <LoaderCircle size={14} className="t2-spin" /> : <PanelRight size={14} />}
+                        {streaming && !openuiSplit.closed ? <LoadingIndicator size={14} /> : <PanelRight size={14} />}
                       </span>
                       <span className="t2-openui-card-copy">
                         <strong>{openuiSplit.title}</strong>
@@ -1543,7 +1513,7 @@ export function TeamThreadCanvas({
                       </span>
                       <button
                         type="button"
-                        className="t2-btn t2-btn-sm t2-openui-card-btn"
+                        className="secondary-button t2-btn t2-btn-sm t2-openui-card-btn"
                         onClick={() => {
                           setBoardFocusRequest({ id: roundFocusId, seq: Date.now() });
                           switchTab('board');
@@ -1694,7 +1664,7 @@ export function TeamThreadCanvas({
             <div className="t2-event-card-actions">
               <button
                 type="button"
-                className="t2-btn t2-btn-primary"
+                className="primary-button t2-btn"
                 disabled={busyAction === ev.id}
                 onClick={() => switchTab('board')}
               >
@@ -1730,7 +1700,7 @@ export function TeamThreadCanvas({
               {payload.canAllowOnce === false ? <span>此引擎不支持单次授权，请在引擎中确认。</span> : (<>
                 <button
                   type="button"
-                  className="t2-btn t2-btn-primary"
+                  className="primary-button t2-btn"
                   disabled={!!busyAction}
                   onClick={() => void handleResolvePermission(ev.id, 'allow_once')}
                 >
@@ -1738,7 +1708,7 @@ export function TeamThreadCanvas({
                 </button>
                 <button
                   type="button"
-                  className="t2-btn"
+                  className="secondary-button t2-btn"
                   disabled={!!busyAction}
                   onClick={() => void handleResolvePermission(ev.id, 'allow_turn')}
                 >
@@ -1746,7 +1716,7 @@ export function TeamThreadCanvas({
                 </button>
                 <button
                   type="button"
-                  className="t2-btn"
+                  className="secondary-button t2-btn"
                   disabled={!!busyAction}
                   onClick={() => void handleResolvePermission(ev.id, 'allow_always')}
                 >
@@ -1755,7 +1725,7 @@ export function TeamThreadCanvas({
               </>)}
               <button
                 type="button"
-                className="t2-btn t2-btn-danger"
+                className="secondary-button t2-btn t2-btn-danger is-danger"
                 disabled={!!busyAction}
                 onClick={() => void handleResolvePermission(ev.id, 'deny')}
               >
@@ -1823,7 +1793,7 @@ export function TeamThreadCanvas({
                 />
                 <button
                   type="button"
-                  className="t2-btn t2-btn-primary"
+                  className="primary-button t2-btn"
                   disabled={busyAction === ev.id || !draft.trim()}
                   onClick={() => void handleReplyEscalation(ev.id, draft)}
                 >
@@ -1939,7 +1909,7 @@ export function TeamThreadCanvas({
         <div className="t2-empty-state">
           <h2>未找到该协作线程</h2>
           <p>画板可能已被删除。请返回项目选择其他画板。</p>
-          <button type="button" className="t2-btn t2-btn-primary" onClick={() => onNavigate({ view: 'inbox', cwd })}>
+          <button type="button" className="primary-button t2-btn" onClick={() => onNavigate({ view: 'inbox', cwd })}>
             返回项目
           </button>
         </div>
@@ -2120,7 +2090,7 @@ export function TeamThreadCanvas({
                 onClick={() => void handleVerify()}
               >
                 {busyAction === 'verify' ? (
-                  <LoaderCircle size={14} className="t2-spin" />
+                  <LoadingIndicator size={14} />
                 ) : thread.verifyStatus === 'passed' ? (
                   <CheckCircle2 size={14} />
                 ) : thread.verifyStatus === 'failed' ? (
@@ -2139,7 +2109,7 @@ export function TeamThreadCanvas({
                 onClick={() => void handleAutoReview()}
               >
                 {busyAction === 'review' ? (
-                  <LoaderCircle size={14} className="t2-spin" />
+                  <LoadingIndicator size={14} />
                 ) : (
                   <Sparkles size={14} />
                 )}
@@ -2157,7 +2127,7 @@ export function TeamThreadCanvas({
                     onClick={() => setDeliveryMenuOpen((v) => !v)}
                   >
                     {busyAction === 'deliver' ? (
-                      <LoaderCircle size={14} className="t2-spin" />
+                      <LoadingIndicator size={14} />
                     ) : (
                       <GitMerge size={14} />
                     )}
@@ -2207,7 +2177,7 @@ export function TeamThreadCanvas({
 
           <button
             type="button"
-            className={`t2-icon-btn t2-corner-btn${todoOpen ? ' is-active' : ''}`}
+            className="t2-icon-btn t2-corner-btn"
             title={threadTodo.badge.title}
             aria-label="任务清单"
             aria-expanded={todoOpen}
@@ -2225,7 +2195,7 @@ export function TeamThreadCanvas({
 
           <button
             type="button"
-            className={`t2-icon-btn t2-corner-btn${inspectorOpen ? ' is-active' : ''}`}
+            className="t2-icon-btn t2-corner-btn"
             title={blackboard.length > 0 ? `线程检查器（共享黑板 ${blackboard.length} 项）` : '打开/收起线程检查器'}
             aria-label="检查器" aria-expanded={inspectorOpen} aria-controls="thread-inspector"
             onClick={() => {
@@ -2274,7 +2244,7 @@ export function TeamThreadCanvas({
                   disabled={Boolean(busyAction)}
                   onClick={() => void handleAutoTitle()}
                 >
-                  {busyAction === 'auto-title' ? <LoaderCircle size={13} className="t2-spin" /> : <Sparkles size={13} />}
+                  {busyAction === 'auto-title' ? <LoadingIndicator size={13} /> : <Sparkles size={13} />}
                   <span>AI 生成名称</span>
                 </button>
                 <button
@@ -2334,7 +2304,7 @@ export function TeamThreadCanvas({
 
       {/* Main Content + Optional Right Inspector */}
       <div className="t2-thread-body" data-view={activeTab}>
-        <div ref={stageRef} className="t2-thread-stage">
+        <div className="t2-thread-stage">
           {workersOpen && children.length > 0 && thread.kind !== 'race_group' && (
             <aside
               id="thread-workers-float"
@@ -2360,7 +2330,7 @@ export function TeamThreadCanvas({
                 <div className="t2-worker-float-relay">
                   <button
                     type="button"
-                    className="t2-btn t2-btn-sm t2-btn-primary"
+                    className="primary-button t2-btn t2-btn-sm"
                     onClick={() => void window.piApi.teamThreadContinueRelay(thread.id).then(() => loadDetail(true))}
                   >
                     <RefreshCw size={11} />
@@ -2587,7 +2557,7 @@ export function TeamThreadCanvas({
                         </span>
                         <button
                           type="button"
-                          className="t2-btn t2-btn-sm t2-btn-primary"
+                          className="primary-button t2-btn t2-btn-sm"
                           disabled={!!busyAction || sending}
                           onClick={() => void retryThread()}
                         >

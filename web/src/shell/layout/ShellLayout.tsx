@@ -1,5 +1,5 @@
 import type { ReactNode, Ref } from 'react';
-import { PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen } from 'lucide-react';
+import { PanelLeft, PanelRight } from 'lucide-react';
 import { HintButton } from '../../shared/ui/HintButton';
 import { BrandMark } from './app-shell-config';
 import { SurfaceActiveContext } from '../../shared/lib/surface-visibility';
@@ -39,7 +39,7 @@ export function ShellSidebar({ className, label, onCollapse, children }: {
       </div>
       <HintButton className="icon-button shell-panel-toggle sidebar-top-toggle"
         aria-label="收起侧边栏" aria-expanded={true} onClick={onCollapse}>
-        <PanelLeftClose aria-hidden="true" />
+        <PanelLeft aria-hidden="true" />
       </HintButton>
     </div>
     {children}
@@ -55,7 +55,7 @@ export function ShellHeader({ className, onExpandSidebar, expandRef, children }:
   return <header className={`shell-header ${className}`}>
     {onExpandSidebar && <HintButton ref={expandRef} className="icon-button shell-panel-toggle sidebar-expand"
       aria-label="展开侧边栏" aria-expanded={false} onClick={onExpandSidebar}>
-      <PanelLeftOpen aria-hidden="true" />
+      <PanelLeft aria-hidden="true" />
     </HintButton>}
     {children}
   </header>;
@@ -69,6 +69,6 @@ export function WorkspacePanelToggle({ expanded, onToggle, toggleRef }: {
   return <HintButton ref={toggleRef} className="icon-button shell-panel-toggle workspace-panel-toggle"
     aria-label={expanded ? '收起右侧面板' : '打开右侧面板'}
     aria-expanded={expanded} aria-controls={expanded ? 'workspace-side-panel' : undefined} onClick={onToggle}>
-    {expanded ? <PanelRightClose aria-hidden="true" /> : <PanelRightOpen aria-hidden="true" />}
+    <PanelRight aria-hidden="true" />
   </HintButton>;
 }
